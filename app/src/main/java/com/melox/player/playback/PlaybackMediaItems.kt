@@ -9,18 +9,19 @@ import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.melox.player.data.library.AudioPropertiesReader
+import com.melox.player.BuildConfig.APPLICATION_ID
 import com.melox.player.R
 import com.melox.player.model.MusicTrack
 import com.melox.player.model.PlaybackQueueItem
 import com.melox.player.model.PlaybackMode
 
-private const val EXTRA_TRACK_ID = "com.melox.player.TRACK_ID"
-private const val EXTRA_CONTENT_URI = "com.melox.player.CONTENT_URI"
-private const val EXTRA_DURATION = "com.melox.player.DURATION"
-private const val EXTRA_DATE_MODIFIED = "com.melox.player.DATE_MODIFIED"
-private const val EXTRA_FILE_SIZE = "com.melox.player.FILE_SIZE"
-private const val EXTRA_SOURCE_ORDER = "com.melox.player.SOURCE_ORDER"
-private const val EXTRA_PLAYBACK_MODE = "com.melox.player.PLAYBACK_MODE"
+private const val EXTRA_TRACK_ID = "$APPLICATION_ID.TRACK_ID"
+private const val EXTRA_CONTENT_URI = "$APPLICATION_ID.CONTENT_URI"
+private const val EXTRA_DURATION = "$APPLICATION_ID.DURATION"
+private const val EXTRA_DATE_MODIFIED = "$APPLICATION_ID.DATE_MODIFIED"
+private const val EXTRA_FILE_SIZE = "$APPLICATION_ID.FILE_SIZE"
+private const val EXTRA_SOURCE_ORDER = "$APPLICATION_ID.SOURCE_ORDER"
+private const val EXTRA_PLAYBACK_MODE = "$APPLICATION_ID.PLAYBACK_MODE"
 
 internal fun PlaybackQueueItem.withPlaybackMode(mode: PlaybackMode): PlaybackQueueItem =
     if (mode == playbackMode) this else copy(playbackMode = mode)

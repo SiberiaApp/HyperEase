@@ -41,10 +41,15 @@ import com.melox.player.ui.component.playback.PlaybackArtworkResource
 import com.melox.player.ui.component.playback.prefetchPlaybackArtworkResource
 import com.melox.player.ui.component.playback.prefetchPlaybackBackground
 import com.melox.player.ui.viewmodel.MeloxViewModel
+import com.melox.player.data.netease.asTrack
+import com.melox.player.data.netease.cloudSong
 
 @Composable
 internal fun FullPlayerHost(
     viewModel: MeloxViewModel,
+    netEase: com.melox.player.ui.viewmodel.NetEaseViewModel,
+    onOpenNetEaseAlbum: (Long) -> Unit,
+    onOpenNetEaseArtist: (Long) -> Unit,
     compactPlayback: State<PlaybackUiState>,
     artworkState: ArtworkTransitionState<Bitmap>,
     onArtworkDisplaySizeChanged: (Int) -> Unit,
@@ -124,11 +129,16 @@ internal fun FullPlayerHost(
     val sleepTimerSelectionSeconds by viewModel.sleepTimerSelectionSeconds.collectAsStateWithLifecycle()
     val autoExtendSleepTimer by viewModel.autoExtendSleepTimer.collectAsStateWithLifecycle()
     val playbackPauseFade by viewModel.playbackPauseFade.collectAsStateWithLifecycle()
-    val currentTrack = remember(tracks, playback.currentItem?.trackId) {
-        val trackId = playback.currentItem?.trackId
-        tracks.firstOrNull { it.id == trackId }
+    val currentTrack = remember(tracks, playback.currentItem) {
+        val item = playback.currentItem
+        item?.cloudSong()?.asTrack()?.copy(contentUri = item.contentUri)
+            ?: tracks.firstOrNull { it.id == item?.trackId }
     }
     FullPlayerScreen(
+        netEase = netEase,
+        onOpenNetEaseAlbum = onOpenNetEaseAlbum,
+        onOpenNetEaseArtist = onOpenNetEaseArtist,
+        onQuality = viewModel::changeCloudQuality,
         playback = playback,
         playbackState = playbackState,
         artworkState = artworkState,

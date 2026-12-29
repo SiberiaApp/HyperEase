@@ -20,7 +20,7 @@ abstract class PrintReleaseApkTask : DefaultTask() {
             .listFiles { candidate ->
                 candidate.isFile &&
                     candidate.extension == "apk" &&
-                    candidate.name.startsWith("Melox_")
+                    candidate.name.startsWith("HyperEase_")
             }
             ?.maxByOrNull { candidate -> candidate.lastModified() }
         check(file?.isFile == true) {

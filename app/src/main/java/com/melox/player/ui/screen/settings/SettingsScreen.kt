@@ -6,25 +6,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import com.melox.player.ui.component.LazyColumn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.melox.player.R
 import com.melox.player.model.BottomBarTab
 import com.melox.player.model.defaultHomePageChoices
 import com.melox.player.ui.rootNavigationItems
-import com.melox.player.ui.locale.AppLanguage
-import com.melox.player.ui.locale.currentAppLanguage
-import com.melox.player.ui.locale.setAppLanguage
 import com.melox.player.ui.component.PageCard as Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -38,18 +27,12 @@ fun SettingsScreen(
     defaultHomePage: BottomBarTab,
     bottomBarOrder: List<BottomBarTab>,
     bottomBarItemCount: Int,
-    trackCount: Int,
     onDefaultHomePageChange: (BottomBarTab) -> Unit,
     onOpenThemeSettings: () -> Unit,
     onOpenLyricsSettings: () -> Unit,
-    onOpenContentSettings: () -> Unit,
     onOpenPlaybackBehavior: () -> Unit,
     onOpenAudioOutput: () -> Unit,
     onOpenAbout: () -> Unit,
-    onOpenBackup: () -> Unit,
-    onOpenScanSettings: () -> Unit,
-    onOpenStatistics: () -> Unit,
-    onOpenListeningStatistics: () -> Unit,
     scrollBehavior: ScrollBehavior,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
@@ -68,7 +51,6 @@ fun SettingsScreen(
         }
         item(key = "personalization") {
             SettingsCard {
-                LanguagePreference()
                 DefaultHomePagePreference(
                     selectedPage = defaultHomePage,
                     availablePages = bottomBarOrder.defaultHomePageChoices(bottomBarItemCount),
@@ -81,38 +63,6 @@ fun SettingsScreen(
                 ArrowPreference(
                     title = stringResource(R.string.settings_lyrics_entry_title),
                     onClick = onOpenLyricsSettings,
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.settings_content_title),
-                    onClick = onOpenContentSettings,
-                )
-            }
-        }
-        item(key = "music_library_title") {
-            SmallTitle(text = stringResource(R.string.settings_section_music_library))
-        }
-        item(key = "music_library") {
-            SettingsCard {
-                ArrowPreference(
-                    title = stringResource(R.string.settings_scan_local_music_title),
-                    summary = if (trackCount > 0) {
-                        pluralStringResource(
-                            R.plurals.settings_scan_music_song_count,
-                            trackCount,
-                            trackCount,
-                        )
-                    } else {
-                        stringResource(R.string.settings_scan_music_empty_summary)
-                    },
-                    onClick = onOpenScanSettings,
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.settings_music_statistics_title),
-                    onClick = onOpenStatistics,
-                )
-                ArrowPreference(
-                    title = stringResource(R.string.listening_statistics_title),
-                    onClick = onOpenListeningStatistics,
                 )
             }
         }
@@ -137,10 +87,6 @@ fun SettingsScreen(
         item(key = "other") {
             SettingsCard {
                 ArrowPreference(
-                    title = stringResource(R.string.backup_title),
-                    onClick = onOpenBackup,
-                )
-                ArrowPreference(
                     title = stringResource(R.string.settings_about_title),
                     onClick = onOpenAbout,
                 )
@@ -162,41 +108,6 @@ private fun DefaultHomePagePreference(
         title = stringResource(R.string.settings_default_home_title),
         onSelectedIndexChange = { index ->
             availablePages.getOrNull(index)?.let(onSelectedPageChange)
-        },
-    )
-}
-
-@Composable
-private fun LanguagePreference() {
-    val configuration = LocalConfiguration.current
-    val context = LocalContext.current
-    val languages = listOf(
-        AppLanguage.FOLLOW_SYSTEM to stringResource(R.string.language_follow_system),
-        AppLanguage.SIMPLIFIED_CHINESE to stringResource(R.string.language_simplified_chinese),
-        AppLanguage.TRADITIONAL_CHINESE to stringResource(R.string.language_traditional_chinese),
-        AppLanguage.ENGLISH to stringResource(R.string.language_english),
-        AppLanguage.JAPANESE to stringResource(R.string.language_japanese),
-        AppLanguage.VIETNAMESE to stringResource(R.string.language_vietnamese),
-    )
-    var selectedLanguage by remember {
-        mutableStateOf(currentAppLanguage(context))
-    }
-    LaunchedEffect(context, configuration) {
-        selectedLanguage = currentAppLanguage(context)
-    }
-    OverlayDropdownPreference(
-        items = languages.map { it.second },
-        selectedIndex = languages.indexOfFirst {
-            it.first == selectedLanguage
-        }.coerceAtLeast(0),
-        title = stringResource(R.string.language_title),
-        onSelectedIndexChange = { index ->
-            languages.getOrNull(index)?.first?.let { language ->
-                if (language != selectedLanguage) {
-                    selectedLanguage = language
-                    setAppLanguage(context, language)
-                }
-            }
         },
     )
 }

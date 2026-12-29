@@ -31,7 +31,7 @@ data class PlaybackQueueItem(
 )
 
 internal fun PlaybackQueueItem.withTrackMetadata(track: MusicTrack): PlaybackQueueItem {
-    if (trackId != track.id) return this
+    if (trackId != track.id || (contentUri.startsWith("netease://") && contentUri != track.contentUri)) return this
     val updatedTitle = track.title ?: title
     val updatedDuration = track.durationMs.takeIf { it > 0L } ?: durationMs
     if (title == updatedTitle && artist == track.artist && album == track.album &&

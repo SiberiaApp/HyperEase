@@ -48,6 +48,7 @@ internal fun LyricsInterfacePreferences(
     onLyricAdvanceEnabledChange: (Boolean) -> Unit = {},
     onLyricAnimationModeChange: (LyricAnimationMode) -> Unit,
     onHideControlsOnLyricsChange: (Boolean) -> Unit,
+    trackPreferences: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     cardColor: Color = MiuixTheme.colorScheme.surfaceContainer,
     usePageMaterial: Boolean = true,
@@ -63,6 +64,7 @@ internal fun LyricsInterfacePreferences(
             usePageMaterial = usePageMaterial,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
+                trackPreferences?.invoke()
                 SwitchPreference(
                     title = stringResource(R.string.player_title_left_aligned),
                     checked = leftAlignPlayerTitle,

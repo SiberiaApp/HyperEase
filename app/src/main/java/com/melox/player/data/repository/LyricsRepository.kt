@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import com.melox.player.data.lyrics.LyricsParser
+import com.melox.player.data.netease.NetEaseLyricsRegistry
 import com.melox.player.model.LyricsDocument
 import com.melox.player.model.LyricsFormat
 import com.melox.player.model.LyricsFormatPriority
@@ -94,6 +95,9 @@ class LyricsRepository(context: Context) {
     }
 
     private fun readDocument(request: LyricsRequest): LyricsDocument? {
+        if (com.melox.player.data.netease.netEaseId(request.contentUri) != null) {
+            return NetEaseLyricsRegistry.documentFor(request.contentUri)
+        }
         var readFailure: Exception? = null
         val failedSources = mutableSetOf<LyricsSource>()
         lyricsSourceOrder(request.sourcePriority).forEach { source ->

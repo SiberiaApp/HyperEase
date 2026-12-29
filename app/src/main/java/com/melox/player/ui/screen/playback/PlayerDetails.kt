@@ -8,14 +8,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.TargetBasedAnimation
-import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -31,9 +25,6 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -43,7 +34,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -58,6 +48,7 @@ import androidx.compose.ui.graphics.LayerOutsets
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -111,6 +102,7 @@ internal fun PlayerDetails(
     onOpenSleepTimer: () -> Unit,
     onOpenQueue: () -> Unit,
     onOpenTrackActions: () -> Unit,
+    qualityButton: (@Composable (Color) -> Unit)? = null,
     modifier: Modifier = Modifier,
     primaryControlAlpha: Float? = null,
     primaryControlsBackdrop: Backdrop? = null,
@@ -124,7 +116,7 @@ internal fun PlayerDetails(
     val primaryControlColor = emphasisControlColor.copy(
         alpha = primaryControlAlpha ?: emphasisControlColor.alpha,
     )
-    val progressIndicatorColor = emphasisControlColor.copy(alpha = 0.6f)
+    val progressIndicatorColor = emphasisControlColor.copy(alpha = 0.82f)
     val progressLabelColor = emphasisControlColor.copy(alpha = 0.6f)
     val secondaryControlColor = emphasisControlColor.copy(alpha = 0.6f)
     Box(
@@ -138,12 +130,12 @@ internal fun PlayerDetails(
                 positionMs = positionMs,
                 durationMs = playback.durationMs,
                 playbackIteration = playback.playbackIteration,
-                smartTransitionId = playback.smartTransitionId,
                 enabled = hasTrack,
                 interactive = !immersiveMode,
                 indicatorColor = progressIndicatorColor,
                 labelColor = progressLabelColor,
                 primaryControlSpacing = spacing.progressToPrimary,
+                qualityButton = qualityButton,
                 onSeek = onSeek,
                 onPreviewPositionChange = onPreviewPositionChange,
                 modifier = Modifier.width(contentWidth).zIndex(1f),
@@ -375,37 +367,21 @@ private fun PlaybackModeButton(
     }
 }
 
-private val PlayerProgressPressedHeight = 12.dp
-private val PlayerProgressStartCap = RoundedCornerShape(
-    topStart = CornerSize(50), topEnd = CornerSize(0),
-    bottomStart = CornerSize(50), bottomEnd = CornerSize(0),
-)
-private val PlayerProgressEndCap = RoundedCornerShape(
-    topStart = CornerSize(0), topEnd = CornerSize(50),
-    bottomStart = CornerSize(0), bottomEnd = CornerSize(50),
-)
+private val PlayerProgressPressedHeight = 9.5.dp
 private val PlayerProgressGlowOutsets = LayerOutsets(left = 52.dp, top = 44.dp, right = 52.dp, bottom = 44.dp)
-private val PlayerProgressHeightSpring = spring<Dp>(dampingRatio = 0.85f, stiffness = 550f)
-private val PlayerProgressGlowDurationMillis = (
-    TargetBasedAnimation(
-        animationSpec = PlayerProgressHeightSpring,
-        typeConverter = Dp.VectorConverter,
-        initialValue = PLAYER_PROGRESS_IDLE_HEIGHT,
-        targetValue = PlayerProgressPressedHeight,
-    ).durationNanos / 1_000_000.0
-).roundToLong().toInt()
+private val PlayerProgressHeightSpring = spring<Dp>(dampingRatio = 0.55f, stiffness = 620f)
 
 @Composable
 private fun PlayerProgress(
     positionMs: () -> Long,
     durationMs: Long,
     playbackIteration: Long,
-    smartTransitionId: Long,
     enabled: Boolean,
     interactive: Boolean,
     indicatorColor: Color,
     labelColor: Color,
     primaryControlSpacing: Dp,
+    qualityButton: (@Composable (Color) -> Unit)?,
     onSeek: (Long) -> Unit,
     onPreviewPositionChange: (Long?) -> Unit,
     modifier: Modifier = Modifier,
@@ -414,27 +390,11 @@ private fun PlayerProgress(
     val interactionEnabled = enabled && interactive && durationMs > 0L
     var seekPositionMs by remember { mutableLongStateOf(0L) }
     var isSeeking by remember { mutableStateOf(false) }
-    var hiddenGlowId by remember { mutableLongStateOf(0L) }
     val currentOnSeek by rememberUpdatedState(onSeek)
     val currentOnPreviewPositionChange by rememberUpdatedState(onPreviewPositionChange)
-    val currentSmartTransitionId by rememberUpdatedState(smartTransitionId)
     val currentPositionMs by rememberUpdatedState(positionMs)
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val showGlow = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        enabled && interactive && !isSeeking && smartTransitionId != 0L && smartTransitionId != hiddenGlowId
-    val glowAlpha = animateFloatAsState(
-        targetValue = if (showGlow) 1f else 0f,
-        animationSpec = tween(PlayerProgressGlowDurationMillis, easing = LinearOutSlowInEasing),
-        label = "smartTransitionProgressGlow",
-    )
-    val glow = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val context = LocalContext.current
-        val painter = remember(context) { lazy { runCatching { PlayerProgressGlow(context) }.getOrNull() } }
-        val glowVisible by remember(showGlow, glowAlpha) {
-            derivedStateOf(structuralEqualityPolicy()) { showGlow || glowAlpha.value > 0f }
-        }
-        if (glowVisible) painter.value else null
-    } else null
+    val density = LocalDensity.current
     val displayedPosition = remember(positionMs, safeDuration) {
         { if (isSeeking) seekPositionMs else positionMs().coerceIn(0L, safeDuration) }
     }
@@ -456,16 +416,13 @@ private fun PlayerProgress(
         animationSpec = PlayerProgressHeightSpring,
         label = "playerProgressPressedHeight",
     )
-    val useIdleTrack by remember(indicatorHeight, isSeeking) {
-        derivedStateOf { !isSeeking && indicatorHeight.value == PLAYER_PROGRESS_IDLE_HEIGHT }
-    }
     Box(
         modifier = modifier
             .playerChromeVisibility(
                 visible = interactive,
                 drawingOutsets = { alpha ->
                     // The chrome fade can also place time labels outside the layer bounds.
-                    if (glow != null || (alpha > 0f && alpha < 1f)) PlayerProgressGlowOutsets else LayerOutsets.Zero
+                    if (interactive || (alpha > 0f && alpha < 1f)) PlayerProgressGlowOutsets else LayerOutsets.Zero
                 },
             )
             .fillMaxWidth()
@@ -479,7 +436,6 @@ private fun PlayerProgress(
                     progressBarRangeInfo = ProgressBarRangeInfo(semanticProgress.value, 0f..1f)
                     if (interactionEnabled) {
                         setProgress { targetProgress ->
-                            hiddenGlowId = currentSmartTransitionId
                             seekPositionMs = (targetProgress.coerceIn(0f, 1f).toDouble() * safeDuration).roundToLong()
                             currentOnSeek(seekPositionMs)
                             true
@@ -523,7 +479,6 @@ private fun PlayerProgress(
                                     } else null
                                     change.consume()
                                     if (target != null) {
-                                        hiddenGlowId = currentSmartTransitionId
                                         committedDrag = isDragging
                                         currentOnSeek(target)
                                     }
@@ -545,61 +500,18 @@ private fun PlayerProgress(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            val foreground = if (enabled) indicatorColor else indicatorColor.copy(alpha = indicatorColor.alpha * 0.6f)
-            val background = indicatorColor.copy(alpha = 0.3f)
-            if (useIdleTrack) {
-                // The start cap is fixed by the clip. Only move the recorded end cap on playback ticks.
-                Box(
-                    Modifier.fillMaxWidth()
-                        .height(PLAYER_PROGRESS_IDLE_HEIGHT)
-                        .background(background, CircleShape)
-                        .clip(PlayerProgressStartCap),
-                ) {
-                    Spacer(
-                        Modifier.matchParentSize()
-                            .graphicsLayer {
-                                val travel = (size.width - size.height).coerceAtLeast(0f)
-                                translationX = (if (rtl) 1f else -1f) * travel * (1f - progress())
-                            }
-                            .background(foreground, PlayerProgressEndCap),
-                    )
-                }
-            } else {
-                Spacer(
-                    Modifier.matchParentSize()
-                        .graphicsLayer()
-                        .drawBehind {
-                            if (size.isEmpty()) return@drawBehind
-                            val height = indicatorHeight.value.roundToPx().toFloat()
-                            val top = ((size.height - height) / 2f).roundToInt().toFloat()
-                            val corner = CornerRadius(height / 2f)
-                            val cap = height.coerceAtMost(size.width)
-                            val filled = cap + (size.width - cap) * progress()
-                            drawRoundRect(background, Offset(0f, top), Size(size.width, height), corner)
-                            drawRoundRect(
-                                foreground,
-                                Offset(if (rtl) size.width - filled else 0f, top),
-                                Size(filled, height),
-                                corner,
-                            )
-                        },
-                )
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && glow != null) {
-                Spacer(
-                    Modifier.matchParentSize()
-                        .graphicsLayer { outsets = PlayerProgressGlowOutsets }
-                        .drawBehind {
-                            glow.draw(
-                                scope = this,
-                                progress = progress(),
-                                trackHeight = indicatorHeight.value.roundToPx().toFloat(),
-                                alpha = glowAlpha.value,
-                                tint = indicatorColor,
-                                rtl = rtl,
-                            )
-                        },
-                )
+            PlayerGlowProgress(
+                progress = progress,
+                trackHeightPx = { with(density) { indicatorHeight.value.toPx() } },
+                modifier = Modifier.matchParentSize(),
+                content = indicatorColor,
+                track = indicatorColor.copy(alpha = 0.19f),
+                fallback = if (enabled) indicatorColor else indicatorColor.copy(alpha = indicatorColor.alpha * 0.6f),
+            )
+        }
+        if (interactive && qualityButton != null) {
+            Box(Modifier.align(Alignment.TopCenter).offset(y = PLAYER_PROGRESS_TOUCH_HEIGHT)) {
+                qualityButton(labelColor.copy(alpha = 0.9f))
             }
         }
         Row(
@@ -620,6 +532,60 @@ private fun PlayerProgress(
             )
         }
     }
+}
+
+@Composable
+private fun PlayerGlowProgress(
+    progress: () -> Float,
+    trackHeightPx: () -> Float,
+    modifier: Modifier = Modifier,
+    content: Color,
+    track: Color,
+    fallback: Color,
+) {
+    val context = LocalContext.current
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val glowPainter = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        remember(context) { lazy { runCatching { PlayerProgressGlow(context) }.getOrNull() } }
+    } else {
+        null
+    }
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                clip = false
+                outsets = PlayerProgressGlowOutsets
+            }
+            .drawBehind {
+                if (size.width <= 0f || size.height <= 0f) return@drawBehind
+                val fraction = progress().coerceIn(0f, 1f)
+                val height = trackHeightPx().coerceAtMost(size.height)
+                val top = (size.height - height) / 2f
+                val corner = CornerRadius(height / 2f)
+                val cap = height.coerceAtMost(size.width)
+                val filled = cap + (size.width - cap) * fraction
+                drawRoundRect(
+                    color = track,
+                    topLeft = Offset(0f, top),
+                    size = Size(size.width, height),
+                    cornerRadius = corner,
+                )
+                drawRoundRect(
+                    color = fallback,
+                    topLeft = Offset(if (rtl) size.width - filled else 0f, top),
+                    size = Size(filled, height),
+                    cornerRadius = corner,
+                )
+                glowPainter?.value?.draw(
+                    scope = this,
+                    progress = fraction,
+                    trackHeight = height,
+                    alpha = 1f,
+                    tint = content,
+                    rtl = rtl,
+                )
+            },
+    )
 }
 
 @Composable

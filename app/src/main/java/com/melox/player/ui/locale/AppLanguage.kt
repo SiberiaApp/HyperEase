@@ -16,46 +16,16 @@ enum class AppLanguage(val languageTag: String) {
     VIETNAMESE("vi"),
 }
 
-fun currentAppLanguage(context: Context): AppLanguage {
-    val locale = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        context.getSystemService(LocaleManager::class.java)
-            .applicationLocales
-            .takeUnless(LocaleList::isEmpty)
-            ?.get(0)
-    } else {
-        AppCompatDelegate.getApplicationLocales()
-            .takeUnless(LocaleListCompat::isEmpty)
-            ?.get(0)
-    }) ?: return AppLanguage.FOLLOW_SYSTEM
-    return when (locale.language) {
-        "zh" -> when (locale.script) {
-            "Hant" -> AppLanguage.TRADITIONAL_CHINESE
-            "" -> when (locale.country) {
-                "TW", "HK", "MO" -> AppLanguage.TRADITIONAL_CHINESE
-                else -> AppLanguage.SIMPLIFIED_CHINESE
-            }
-            else -> AppLanguage.SIMPLIFIED_CHINESE
-        }
-        "en" -> AppLanguage.ENGLISH
-        "ja" -> AppLanguage.JAPANESE
-        "vi" -> AppLanguage.VIETNAMESE
-        else -> AppLanguage.FOLLOW_SYSTEM
-    }
-}
+fun currentAppLanguage(context: Context): AppLanguage = AppLanguage.SIMPLIFIED_CHINESE
 
+/** The UI currently ships Simplified Chinese only; ignore any legacy language preference. */
 fun setAppLanguage(context: Context, language: AppLanguage) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         context.getSystemService(LocaleManager::class.java).applicationLocales =
-            when (language) {
-                AppLanguage.FOLLOW_SYSTEM -> LocaleList.getEmptyLocaleList()
-                else -> LocaleList.forLanguageTags(language.languageTag)
-            }
+            LocaleList.forLanguageTags(AppLanguage.SIMPLIFIED_CHINESE.languageTag)
     } else {
         AppCompatDelegate.setApplicationLocales(
-            when (language) {
-                AppLanguage.FOLLOW_SYSTEM -> LocaleListCompat.getEmptyLocaleList()
-                else -> LocaleListCompat.forLanguageTags(language.languageTag)
-            },
+            LocaleListCompat.forLanguageTags(AppLanguage.SIMPLIFIED_CHINESE.languageTag),
         )
     }
 }

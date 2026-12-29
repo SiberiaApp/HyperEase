@@ -3,6 +3,11 @@ package com.melox.player.ui
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -106,37 +111,43 @@ internal fun GlassPortraitPlayerScaffold(
                         glassBackdrop = backdrop,
                     ),
                 )
-                GlassNavigationBar(
-                    items = items,
-                    selectedIndex = selectedTab,
-                    onSelect = onTabSelected,
-                    backdrop = backdrop,
+                AnimatedVisibility(
                     visible = showNavigation,
-                    defaultWindowInsetsPadding = false,
-                    modifier = Modifier.graphicsLayer { translationY = playerNavigationOffset() },
-                    // Reserve the destination action before its page registers the callback.
-                    trailingAction = if (showBottomSearch) {
-                        {
-                            GlassIconButton(
-                                onClick = {
-                                    bottomSearchAction?.let { action ->
-                                        if (action.enabled.value) action.onClick.value()
-                                    }
-                                },
-                                backdrop = backdrop,
-                                size = GlassNavigationBarDefaults.Height,
-                                shadow = GlassShadows.Float,
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Symbol.Search.toImageVector(),
-                                    contentDescription = bottomSearchAction?.label?.value.orEmpty().ifEmpty { stringResource(R.string.search_hint) },
-                                    modifier = Modifier.size(28.dp),
-                                    tint = MiuixTheme.colorScheme.onSurface,
-                                )
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    GlassNavigationBar(
+                        items = items,
+                        selectedIndex = selectedTab,
+                        onSelect = onTabSelected,
+                        backdrop = backdrop,
+                        visible = true,
+                        defaultWindowInsetsPadding = false,
+                        modifier = Modifier.graphicsLayer { translationY = playerNavigationOffset() },
+                        // Reserve the destination action before its page registers the callback.
+                        trailingAction = if (showBottomSearch) {
+                            {
+                                GlassIconButton(
+                                    onClick = {
+                                        bottomSearchAction?.let { action ->
+                                            if (action.enabled.value) action.onClick.value()
+                                        }
+                                    },
+                                    backdrop = backdrop,
+                                    size = GlassNavigationBarDefaults.Height,
+                                    shadow = GlassShadows.Float,
+                                ) {
+                                    Icon(
+                                        imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                                        contentDescription = bottomSearchAction?.label?.value.orEmpty().ifEmpty { stringResource(R.string.search_hint) },
+                                        modifier = Modifier.size(28.dp),
+                                        tint = MiuixTheme.colorScheme.onSurface,
+                                    )
+                                }
                             }
-                        }
-                    } else null,
-                )
+                        } else null,
+                    )
+                }
             }
         },
     ) { innerPadding ->

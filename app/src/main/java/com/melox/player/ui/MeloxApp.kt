@@ -36,7 +36,9 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.gestures.Orientation
@@ -202,9 +204,6 @@ import com.melox.player.ui.screen.library.ArtistDetailScreen
 import com.melox.player.ui.screen.library.ArtistLibraryScreen
 import com.melox.player.ui.screen.library.FolderDetailScreen
 import com.melox.player.ui.screen.library.FolderLibraryScreen
-import com.melox.player.ui.screen.home.HomeScreen
-import com.melox.player.ui.screen.home.homeInitialRecommendationCount
-import com.melox.player.ui.screen.home.rememberHomeRecommendations
 import com.melox.player.ui.screen.playback.FullPlayerHost
 import com.melox.player.ui.screen.playback.MiniPlayerHost
 import com.melox.player.ui.screen.playback.PlaybackArtworkPrefetchEffect
@@ -214,11 +213,10 @@ import com.melox.player.ui.screen.playback.playerHidesSystemNavigation
 import com.melox.player.ui.screen.playback.rememberImmersiveArtworkBackdrops
 import com.melox.player.ui.screen.playlist.PlaylistDetailScreen
 import com.melox.player.ui.screen.playlist.PlaylistLibraryScreen
-import com.melox.player.ui.screen.settings.BackupScreen
 import com.melox.player.ui.screen.settings.SettingsScreen
-import com.melox.player.ui.screen.settings.ContentSettingsScreen
 import com.melox.player.ui.screen.settings.ScanMusicScreen
 import com.melox.player.ui.screen.settings.ListeningStatisticsScreen
+import com.melox.player.ui.screen.settings.NetEasePlayRankingScreen
 import com.melox.player.ui.screen.settings.MusicStatisticsScreen
 import com.melox.player.ui.screen.settings.AboutScreen
 import com.melox.player.ui.screen.settings.PlaybackBehaviorScreen
@@ -232,6 +230,27 @@ import com.melox.player.ui.screen.settings.LyricsSettingsScreen
 import com.melox.player.ui.screen.settings.LyricsInterfaceSettingsScreen
 import com.melox.player.ui.screen.settings.BlockedFoldersScreen
 import com.melox.player.ui.viewmodel.MeloxViewModel
+import com.melox.player.ui.viewmodel.NetEaseViewModel
+import com.melox.player.ui.viewmodel.NetEaseExploreViewModel
+import com.melox.player.ui.viewmodel.parseNetEaseEntityKey
+import com.melox.player.ui.screen.netease.NetEaseExploreScreen
+import com.melox.player.ui.screen.netease.NetEaseFavoritesScreen
+import com.melox.player.ui.screen.netease.NetEaseHeartbeatScreen
+import com.melox.player.ui.screen.netease.NetEaseHomeScreen
+import com.melox.player.data.netease.NetEaseEntityKind
+import com.melox.player.data.netease.netEaseId
+import com.melox.player.data.netease.NetEaseSearchType
+import com.melox.player.data.netease.encodeNetEaseSearchRoute
+import com.melox.player.data.netease.parseNetEaseSearchRoute
+import com.melox.player.ui.component.BottomSearchAction
+import com.melox.player.ui.screen.netease.NetEaseSearchResultsScreen
+import com.melox.player.ui.screen.netease.NetEaseSearchScreen
+import com.melox.player.ui.viewmodel.NetEaseSearchViewModel
+import com.melox.player.ui.screen.netease.NetEaseMyScreen
+import com.melox.player.ui.screen.netease.NetEaseAccountScreen
+import com.melox.player.ui.screen.netease.NetEaseLoginScreen
+import com.melox.player.ui.screen.netease.NetEaseMyAlbumsScreen
+import com.melox.player.ui.screen.netease.NetEaseMyPlaylistsScreen
 import com.melox.player.ui.viewmodel.AppUiState
 import com.melox.player.ui.theme.MeloxTheme
 import com.melox.player.ui.theme.rememberPlaybackContentColor
@@ -249,7 +268,6 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import com.melox.player.ui.component.Icon
 import com.melox.player.ui.component.IconButton
-import top.yukonga.miuix.kmp.basic.NavigationRailDefaults
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import androidx.compose.runtime.snapshots.Snapshot
 import top.yukonga.miuix.kmp.nav.core.LocalNavTransitionScope
@@ -275,17 +293,39 @@ private data class PlaylistCreateRequest(
     val detailParentRoute: AppRoute = AppRoute.ROOT,
 )
 
+private class NetEaseDetailNavigator {
+    var open: (NetEaseEntityKind, Long) -> Unit = { _, _ -> }
+}
+
+private object GlobalSearchActionOwner
+
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 fun MeloxApp(
     viewModel: MeloxViewModel = viewModel(),
+    netEaseViewModel: NetEaseViewModel = viewModel(),
+    netEaseSearchViewModel: NetEaseSearchViewModel = viewModel(),
     appState: State<AppUiState> = viewModel.uiState.collectAsStateWithLifecycle(),
 ) {
     val uiState by appState
+    val netEaseState by netEaseViewModel.state.collectAsStateWithLifecycle()
+    val netEaseSearchState by netEaseSearchViewModel.state.collectAsStateWithLifecycle()
+    val exploreViewModel: NetEaseExploreViewModel = viewModel()
+    val exploreState by exploreViewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(netEaseState.restoring, netEaseState.profile?.userId, netEaseState.sessionEpoch) {
+        exploreViewModel.syncSession(
+            restoring = netEaseState.restoring,
+            userId = netEaseState.profile?.userId,
+            sessionEpoch = netEaseState.sessionEpoch,
+        )
+    }
     val loadedCustomBackground by viewModel.customBackground.collectAsStateWithLifecycle()
     val compactPlaybackState = viewModel.compactPlaybackState.collectAsStateWithLifecycle()
     val compactPlayback by compactPlaybackState
     val currentTrackId by viewModel.currentTrackId.collectAsStateWithLifecycle()
+    val currentCloudTrackId = compactPlayback.currentItem?.let { item ->
+        netEaseId(item.contentUri)?.takeIf { it == item.trackId }
+    }
     val hasCurrentItem by viewModel.hasCurrentItem.collectAsStateWithLifecycle()
     val musicPresentation by viewModel.musicPresentation.collectAsStateWithLifecycle()
     val albumPresentation by viewModel.albumPresentation.collectAsStateWithLifecycle()
@@ -393,40 +433,25 @@ fun MeloxApp(
         settings.bottomBarStyle,
         liquidGlassSupported,
     )
-    val recommendationViewportWidth = if (
-        shouldUseNavigationRail(
-            windowWidth = windowWidth,
-            windowHeight = windowHeight,
-            effectiveStyle = requestedBottomBarStyle,
-        )
-    ) {
-        windowWidth - if (windowWidth >= 1200.dp) {
-            NavigationRailDefaults.ExpandedWidth
-        } else {
-            NavigationRailDefaults.MinWidth
-        }
-    } else if (landscape && requestedBottomBarStyle == BottomBarStyle.LIQUID_GLASS) {
-        windowWidth - FloatingNavigationRailInset
-    } else {
-        windowWidth
-    }
-    val visibleTabs = remember(settings.bottomBarOrder, settings.bottomBarItemCount) { settings.bottomBarOrder.take(settings.bottomBarItemCount) }
-    val rootPagerKey = remember(visibleTabs) { visibleTabs.map { it.name } }
+    val visibleTabs = com.melox.player.model.netEaseRootTabs
+    val rootPagerKey = remember(visibleTabs) { "netease-root-v1:${visibleTabs.joinToString(",") { it.name }}" }
     val settingsEntryPage = resolveSettingsEntryPage(settings.settingsEntryPage, visibleTabs)
-    val settingsEntryVisible = settingsEntryPage != null && visibleTabs.none {
-        it == BottomBarTab.HOME || it == BottomBarTab.SETTINGS
-    }
+    val settingsEntryVisible = false
     var lastRootTab by rememberSaveable { mutableStateOf(settings.defaultHomePage) }
+    val canonicalRootTab = com.melox.player.model.resolveNetEaseRoot(lastRootTab.name)
     val pagerState = key(rootPagerKey) {
         rememberPagerState(
-            initialPage = visibleTabs.indexOf(lastRootTab).takeIf { it >= 0 }
+            initialPage = visibleTabs.indexOf(canonicalRootTab).takeIf { it >= 0 }
                 ?: visibleTabs.indexOf(settings.defaultHomePage).takeIf { it >= 0 }
                 ?: 0,
             pageCount = { visibleTabs.size },
         )
     }
-    var homeRecommendationGestureActive by remember { mutableStateOf(false) }
+    val shelfGestureOwners = remember { mutableStateMapOf<BottomBarTab, Boolean>() }
     val playerPagerState = key(pagerState) { rememberPlayerPagerState(pagerState) }
+    LaunchedEffect(canonicalRootTab) {
+        if (lastRootTab != canonicalRootTab) lastRootTab = canonicalRootTab
+    }
     LaunchedEffect(playerPagerState) {
         snapshotFlow { visibleTabs.getOrNull(playerPagerState.selectedPage) }.collect { tab ->
             if (tab != null) lastRootTab = tab
@@ -441,15 +466,6 @@ fun MeloxApp(
     val navigationPresentationTab = visibleTabs.getOrElse(navigationPresentationPage) {
         visibleTabs.firstOrNull() ?: BottomBarTab.SONGS
     }
-    val homeRecommendations = rememberHomeRecommendations(
-        tracks = uiState.tracks,
-        active = visibleTabs.getOrNull(playerPagerState.selectedPage) == BottomBarTab.HOME,
-        blurEnabled = settings.blurEnabled,
-        initialRecommendationCount = homeInitialRecommendationCount(
-            recommendationViewportWidth,
-            landscape = windowWidth > windowHeight,
-        ),
-    )
     var musicSortFieldOrdinal by rememberSaveable {
         mutableIntStateOf(MusicSortField.TITLE.ordinal)
     }
@@ -544,6 +560,16 @@ fun MeloxApp(
     LaunchedEffect(currentRoute) {
         if (currentRoute == AppRoute.ROOT) settingsOpenedFromShortcut = false
     }
+    LaunchedEffect(currentRoute, netEaseState.loggedIn, netEaseState.restoring) {
+        if (netEaseState.restoring) return@LaunchedEffect
+        val loggedIn = netEaseState.loggedIn
+        when (currentRoute) {
+            AppRoute.MY_LOGIN -> if (loggedIn) currentRoute = AppRoute.ROOT
+            AppRoute.MY_ACCOUNT, AppRoute.MY_PLAYLISTS, AppRoute.MY_ALBUMS ->
+                if (!loggedIn) currentRoute = AppRoute.ROOT
+            else -> Unit
+        }
+    }
     var showEqualizer by rememberSaveable(currentRoute) { mutableStateOf(false) }
     var returnToPlayerFromEqualizer by rememberSaveable(currentRoute) { mutableStateOf(false) }
     LaunchedEffect(currentRoute) {
@@ -554,6 +580,11 @@ fun MeloxApp(
     val bottomSearchActions = remember { mutableStateMapOf<Any, BottomSearchAction>() }
     var detailSelectionActive by remember { mutableStateOf(false) }
     var detailSelectionExitRequest by remember { mutableIntStateOf(0) }
+    var globalSearchFocusRequest by remember { mutableIntStateOf(0) }
+    val netEaseDetailNavigator = remember { NetEaseDetailNavigator() }
+    val openNetEaseDetail: (NetEaseEntityKind, Long) -> Unit = remember(netEaseDetailNavigator) {
+        { kind, id -> netEaseDetailNavigator.open(kind, id) }
+    }
     var selectedAlbumKey by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedArtistKey by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedFolderKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -601,7 +632,7 @@ fun MeloxApp(
         descending = folderSortDescending,
     )
     val audioPermission = remember { requiredAudioPermission() }
-    val homeTitle = stringResource(R.string.navigation_home)
+    val homeTitle = stringResource(R.string.app_name)
     val musicTitle = stringResource(R.string.navigation_music)
     val libraryTitle = stringResource(R.string.navigation_library)
     val albumsTitle = stringResource(R.string.navigation_albums)
@@ -874,7 +905,12 @@ fun MeloxApp(
             onDispose {}
         }
         val rootScope = rememberCoroutineScope()
-        val homeListState = rememberLazyListState()
+        // Root pages keep their position while switching tabs, but open from the top after
+        // the activity/process is recreated. Saving these states restored a mid-list offset
+        // without restoring the matching collapsed top-bar scroll state.
+        val homeListState = remember { LazyListState() }
+        val myListState = remember { LazyGridState() }
+        val exploreListState = remember { LazyListState() }
         val songsListState = rememberLazyListState()
         val songsSearchListState = rememberLazyListState()
         val themeSettingsListState = rememberLazyListState()
@@ -907,6 +943,8 @@ fun MeloxApp(
         )
         val useSmallTopAppBar = landscape
         val homeScrollBehavior = MiuixScrollBehavior()
+        val myScrollBehavior = MiuixScrollBehavior()
+        val exploreScrollBehavior = MiuixScrollBehavior()
         val songsScrollBehavior = rememberSearchTopBarScrollBehavior(songSearchVisible)
         val settingsScrollBehavior = MiuixScrollBehavior()
         val themeSettingsScrollBehavior = MiuixScrollBehavior()
@@ -1032,7 +1070,7 @@ fun MeloxApp(
             }
         }
         val libraryRoutes = listOf(AppRoute.ALBUMS, AppRoute.ARTISTS, AppRoute.FOLDERS)
-        val sidebarTabs = secondaryBottomBarTabs(visibleTabs)
+        val sidebarTabs = emptyList<BottomBarTab>()
         val sidebarRoutes = sidebarTabs.mapNotNull { it.standaloneRoute }
         val libraryContent: @Composable (PaddingValues, Int?, (() -> Unit)?) -> Unit =
             { outerPadding, standaloneSection, onBack ->
@@ -1419,7 +1457,6 @@ fun MeloxApp(
                     defaultHomePage = settings.defaultHomePage,
                     bottomBarOrder = settings.bottomBarOrder,
                     bottomBarItemCount = settings.bottomBarItemCount,
-                    trackCount = uiState.tracks.size,
                     onDefaultHomePageChange = viewModel::setDefaultHomePage,
                     onOpenThemeSettings = {
                         themeSettingsListState.requestScrollToItem(0)
@@ -1430,27 +1467,16 @@ fun MeloxApp(
                     onOpenLyricsSettings = {
                         currentRoute = AppRoute.LYRICS_SETTINGS
                     },
-                    onOpenContentSettings = { currentRoute = AppRoute.CONTENT_SETTINGS },
                     onOpenAbout = { currentRoute = AppRoute.ABOUT },
-                    onOpenBackup = { currentRoute = AppRoute.BACKUP },
                     onOpenPlaybackBehavior = { currentRoute = AppRoute.PLAYBACK_BEHAVIOR },
                     onOpenAudioOutput = { currentRoute = AppRoute.AUDIO_OUTPUT },
-                    onOpenScanSettings = {
-                        currentRoute = AppRoute.SCAN_SETTINGS
-                    },
-                    onOpenStatistics = {
-                        currentRoute = AppRoute.MUSIC_STATISTICS
-                    },
-                    onOpenListeningStatistics = {
-                        currentRoute = AppRoute.LISTENING_STATISTICS
-                    },
                     scrollBehavior = scrollBehavior,
                     contentPadding = contentPadding,
                 )
             }
         }
-        val content: @Composable (PaddingValues) -> Unit =
-            { outerPadding ->
+        val content: @Composable (PaddingValues, Boolean, (() -> Unit)?) -> Unit =
+            { outerPadding, rootActive, onGlobalSearch ->
             FixedPageBackgroundHost(
                 modifier = Modifier.fillMaxSize(),
                 refreshSignal = {
@@ -1465,18 +1491,23 @@ fun MeloxApp(
             } else {
                 PagerDefaults.pageNestedScrollConnection(pagerState, Orientation.Horizontal)
             }
+            val pagerSelectedTab = visibleTabs.getOrElse(playerPagerState.selectedPage) {
+                visibleTabs.firstOrNull() ?: BottomBarTab.HOME
+            }
+            val pagerShelfGestureActive = visibleTabs.getOrNull(playerPagerState.selectedPage)
+                ?.let { shelfGestureOwners[it] == true } == true
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier
                     .fillMaxSize()
                     .overScrollHorizontal()
                     .trackFixedWallpaperMotion(),
-                userScrollEnabled = !(landscape && requestedBottomBarStyle == BottomBarStyle.GLASS) && rootPagerUserScrollEnabled(
-                    selectedTab = visibleTabs.getOrElse(playerPagerState.selectedPage) {
-                        visibleTabs.firstOrNull() ?: BottomBarTab.SONGS
-                    },
-                    homeRecommendationGestureActive = homeRecommendationGestureActive,
-                ),
+                userScrollEnabled = !(landscape && requestedBottomBarStyle == BottomBarStyle.GLASS) &&
+                    rootPagerUserScrollEnabled(
+                        selectedTab = pagerSelectedTab,
+                        homeRecommendationGestureActive = pagerShelfGestureActive,
+                    ) &&
+                    !(pagerSelectedTab == BottomBarTab.MY && pagerShelfGestureActive),
                 verticalAlignment = Alignment.Top,
                 beyondViewportPageCount = maxOf(
                     1, pagerState.currentPage - firstVisitedPage, lastVisitedPage - pagerState.currentPage,
@@ -1493,66 +1524,122 @@ fun MeloxApp(
                 Box(rememberRootPageConstraints(pagerState, page), propagateMinConstraints = true) {
                 CompositionLocalProvider(LocalRootPageWallpaperFixed provides true) {
                 when (val tab = visibleTabs[page]) {
-                    BottomBarTab.HOME -> PlayerPage(
-                        title = homeTitle,
+                    BottomBarTab.HOME -> NetEaseHomeScreen(
+                        state = netEaseState,
                         outerPadding = outerPadding,
+                        meloxViewModel = viewModel,
+                        netEaseViewModel = netEaseViewModel,
+                        title = homeTitle,
+                        listState = homeListState,
                         scrollBehavior = homeScrollBehavior,
+                        currentTrackId = currentTrackId,
+                        blurEnabled = settings.blurEnabled,
+                        onShelfGesture = { shelfGestureOwners[BottomBarTab.HOME] = it },
                         useSmallTopAppBar = useSmallTopAppBar,
+                        onPlaylist = { playlist ->
+                            openNetEaseDetail(NetEaseEntityKind.PLAYLIST, playlist.id)
+                        },
+                        onAlbum = { album ->
+                            openNetEaseDetail(NetEaseEntityKind.ALBUM, album.id)
+                        },
                         actions = {
-                            if (BottomBarTab.SETTINGS !in visibleTabs) {
-                                IconButton(onClick = ::openSettingsFromShortcut) {
-                                    Icon(MiuixIcons.Symbol.Settings.toImageVector(), settingsTitle)
+                            if (onGlobalSearch != null) {
+                                IconButton(onClick = onGlobalSearch) {
+                                    Icon(
+                                        MiuixIcons.Symbol.Search.toImageVector(),
+                                        stringResource(R.string.netease_search_title),
+                                    )
                                 }
                             }
                         },
-                    ) { contentPadding, scrollBehavior ->
-                        HomeScreen(
-                            tracks = uiState.tracks,
-                            recommendations = homeRecommendations,
-                            playlists = playlistState.playlists,
-                            playlistsLoaded = playlistState.loaded,
-                            scanStatus = uiState.scanStatus,
-                            blurEnabled = settings.blurEnabled,
-                            onOpenPlaylists = {
-                                sidebarEntryRoute = null
-                                currentRoute = AppRoute.PLAYLISTS
-                            },
-                            onOpenScanSettings = {
-                                currentRoute = AppRoute.SCAN_SETTINGS
-                            },
-                            onCreatePlaylist = {
-                                if (playlistState.loaded) {
-                                    playlistCreateRequest = PlaylistCreateRequest(
-                                        tracks = emptyList(),
-                                        openAfterCreate = true,
-                                        detailParentRoute = AppRoute.ROOT,
-                                    )
+                    )
+
+                    BottomBarTab.EXPLORE -> {
+                        val exploreActive = rootActive &&
+                            navigationPresentationTab == BottomBarTab.EXPLORE &&
+                            !playerPagerState.isNavigating &&
+                            !pagerState.isScrollInProgress &&
+                            visibleTabs.getOrNull(pagerState.settledPage) == BottomBarTab.EXPLORE
+                        NetEaseExploreScreen(
+                            state = exploreState,
+                            netEaseState = netEaseState,
+                            active = exploreActive,
+                            outerPadding = outerPadding,
+                            meloxViewModel = viewModel,
+                            netEaseViewModel = netEaseViewModel,
+                            exploreViewModel = exploreViewModel,
+                            title = stringResource(R.string.navigation_explore),
+                            listState = exploreListState,
+                            scrollBehavior = exploreScrollBehavior,
+                            currentTrackId = currentTrackId,
+                            useSmallTopAppBar = useSmallTopAppBar,
+                            onShelfGesture = { shelfGestureOwners[BottomBarTab.EXPLORE] = it },
+                            onOpenEntity = { kind, id -> openNetEaseDetail(kind, id) },
+                            actions = {
+                                if (onGlobalSearch != null) {
+                                    IconButton(onClick = onGlobalSearch) {
+                                        Icon(
+                                            MiuixIcons.Symbol.Search.toImageVector(),
+                                            stringResource(R.string.netease_search_title),
+                                        )
+                                    }
                                 }
                             },
-                            onPlaylistClick = { playlist ->
-                                openPlaylist(playlist.id, AppRoute.ROOT)
-                            },
-                            onRecommendationClick = { track, recommendations ->
-                                handleSongListTrackClick(
-                                    selectedTrack = track,
-                                    currentTrackContentUri =
-                                        viewModel.playbackState.value.currentItem?.contentUri,
-                                    onOpenPlayer = openCurrentPlayer,
-                                    onPlayTrack = {
-                                        viewModel.playHomeRecommendation(track, recommendations)
-                                    },
-                                )
-                            },
-                            onRecommendationGestureActiveChanged = { active ->
-                                homeRecommendationGestureActive = active
-                            },
-                            scrollBehavior = scrollBehavior,
-                            listState = homeListState,
-                            landscape = windowWidth > windowHeight,
-                            contentPadding = contentPadding,
                         )
                     }
 
+                    BottomBarTab.FAVORITES -> NetEaseFavoritesScreen(
+                        state = netEaseState,
+                        outerPadding = outerPadding,
+                        meloxViewModel = viewModel,
+                        netEaseViewModel = netEaseViewModel,
+                        title = stringResource(R.string.navigation_favorites),
+                        useSmallTopAppBar = useSmallTopAppBar,
+                    )
+
+                    BottomBarTab.MY -> NetEaseMyScreen(
+                        state = netEaseState,
+                        outerPadding = outerPadding,
+                        netEaseViewModel = netEaseViewModel,
+                        meloxViewModel = viewModel,
+                        currentTrackId = currentCloudTrackId,
+                        title = stringResource(R.string.navigation_my),
+                        listState = myListState,
+                        scrollBehavior = myScrollBehavior,
+                        onShelfGesture = { shelfGestureOwners[BottomBarTab.MY] = it },
+                        useSmallTopAppBar = useSmallTopAppBar,
+                        onOpenSettings = ::openSettingsFromShortcut,
+                        onOpenLogin = { currentRoute = AppRoute.MY_LOGIN },
+                        onOpenAccount = { currentRoute = AppRoute.MY_ACCOUNT },
+                        onOpenStats = { currentRoute = AppRoute.NETEASE_LISTENING_RANKING },
+                        onOpenPlaylists = { currentRoute = AppRoute.MY_PLAYLISTS },
+                        onOpenAlbums = { currentRoute = AppRoute.MY_ALBUMS },
+                        onOpenPlaylist = { playlist ->
+                            openNetEaseDetail(NetEaseEntityKind.PLAYLIST, playlist.id)
+                        },
+                        onOpenAlbum = { album ->
+                            openNetEaseDetail(NetEaseEntityKind.ALBUM, album.id)
+                        },
+                        actions = {
+                            if (onGlobalSearch != null) {
+                                IconButton(onClick = onGlobalSearch) {
+                                    Icon(
+                                        MiuixIcons.Symbol.Search.toImageVector(),
+                                        stringResource(R.string.netease_search_title),
+                                    )
+                                }
+                            }
+                        },
+                    )
+
+                    BottomBarTab.HEARTBEAT -> NetEaseHeartbeatScreen(
+                        state = netEaseState,
+                        outerPadding = outerPadding,
+                        meloxViewModel = viewModel,
+                        netEaseViewModel = netEaseViewModel,
+                        title = stringResource(R.string.navigation_heartbeat),
+                        useSmallTopAppBar = useSmallTopAppBar,
+                    )
                     BottomBarTab.SONGS -> PlayerPage(
                         title = if (songsSelectionMode) {
                             if (selectedSongUris.isEmpty()) {
@@ -1855,12 +1942,25 @@ fun MeloxApp(
                     destinations.drop(1).map { it.copy(depth = it.depth + 1) }
             } else destinations
         }
-        val desiredNavBackStack = if (showEqualizer) {
-            baseNavBackStack + AppNavDestination(AppRoute.EQUALIZER, depth = baseNavBackStack.size)
-        } else baseNavBackStack
         val navBackStack = rememberNavBackStack<AppNavDestination>(
-            *desiredNavBackStack.toTypedArray(),
+            *(
+                baseNavBackStack + if (showEqualizer) {
+                    listOf(AppNavDestination(AppRoute.EQUALIZER, depth = baseNavBackStack.size))
+                } else {
+                    emptyList()
+                }
+                ).toTypedArray(),
         )
+        // The nav back stack owns both base routes and pushed NetEase content routes.
+        val pushedNetEaseDestinations = navBackStack
+            .filterIsInstance<AppNavDestination>()
+            .filter { it.route.isNetEasePushedContent }
+        val desiredNavBackStack = buildList {
+            addAll(baseNavBackStack)
+            addAll(pushedNetEaseDestinations)
+            if (showEqualizer) add(AppNavDestination(AppRoute.EQUALIZER, depth = size))
+        }
+        val inCloudDetail = pushedNetEaseDestinations.isNotEmpty()
         // Reconcile before composing entries so no frame renders the new route with the old stack.
         Snapshot.withMutableSnapshot {
             synchronizeAppNavBackStack(navBackStack, desiredNavBackStack)
@@ -1873,6 +1973,13 @@ fun MeloxApp(
                 }
                 if (returnToPlayerFromEqualizer) openCurrentPlayer()
                 returnToPlayerFromEqualizer = false
+                return
+            }
+            if (
+                navBackStack.lastOrNull()
+                    ?.let { (it as? AppNavDestination)?.route?.isNetEasePushedContent } == true
+            ) {
+                navBackStack.removeAt(navBackStack.lastIndex)
                 return
             }
             val previousRoute = currentRoute
@@ -1927,10 +2034,58 @@ fun MeloxApp(
             Snapshot.withMutableSnapshot {
                 when {
                     showEqualizer -> popRoute()
-                    detailSelectionActive -> detailSelectionExitRequest += 1
+                    detailSelectionActive && !inCloudDetail -> detailSelectionExitRequest += 1
                     showQueue -> showQueue = false
                     else -> popRoute()
                 }
+            }
+        }
+        val openGlobalSearch: () -> Unit = {
+            Snapshot.withMutableSnapshot {
+                val top = navBackStack.lastOrNull() as? AppNavDestination
+                if (top?.route == AppRoute.NETEASE_SEARCH || top?.route == AppRoute.NETEASE_SEARCH_RESULT) {
+                    globalSearchFocusRequest += 1
+                } else {
+                    navBackStack.add(
+                        AppNavDestination(
+                            route = AppRoute.NETEASE_SEARCH,
+                            depth = navBackStack.size,
+                        ),
+                    )
+                }
+            }
+        }
+        val globalSearchActionActive = remember { mutableStateOf(true) }
+        val globalSearchActionExpanded = remember { mutableStateOf(false) }
+        val globalSearchActionOpen = remember { mutableStateOf(false) }
+        val globalSearchActionEnabled = remember { mutableStateOf(true) }
+        val globalSearchActionLabel = rememberUpdatedState(stringResource(R.string.netease_search_title))
+        val globalSearchActionClick = rememberUpdatedState<() -> Unit> { openGlobalSearch() }
+        val globalSearchAction = remember {
+            BottomSearchAction(
+                owner = GlobalSearchActionOwner,
+                active = globalSearchActionActive,
+                expanded = globalSearchActionExpanded,
+                searchOpen = globalSearchActionOpen,
+                label = globalSearchActionLabel,
+                enabled = globalSearchActionEnabled,
+                onClick = globalSearchActionClick,
+            )
+        }
+        netEaseDetailNavigator.open = { kind, id ->
+            if (id > 0L) {
+                val key = "${kind.name}:$id"
+                val top = navBackStack.lastOrNull() as? AppNavDestination
+                if (top?.route != AppRoute.NETEASE_DETAIL || top.contentKey != key) {
+                    navBackStack.add(
+                        AppNavDestination(
+                            route = AppRoute.NETEASE_DETAIL,
+                            contentKey = key,
+                            depth = navBackStack.size,
+                        ),
+                    )
+                }
+                netEaseViewModel.ensureEntity(kind, id)
             }
         }
         val missingLibraryDetails = if (uiState.settingsLoaded && uiState.scanStatus !is ScanStatus.Scanning) {
@@ -2019,8 +2174,9 @@ fun MeloxApp(
             ) {
             val bottomSheetBackdrop = rememberBlurBackdrop(opaqueContent = opaqueRoot)
             val overlayBackdropConsumers = remember { mutableStateMapOf<Any, Unit>() }
-        val useBottomSearch = requestedBottomBarStyle == BottomBarStyle.GLASS &&
-            !landscape && settings.bottomBarItemCount <= 4
+        // The bottom-search slot is always reserved in layouts that have a bottom bar.
+        // Landscape GLASS/NORMAL/LIQUID_GLASS use a sidebar/rail instead of a bottom bar.
+        val useBottomSearch = !landscape || requestedBottomBarStyle == BottomBarStyle.FLOATING
             // Overlay content is composed by the root popup host.
             CompositionLocalProvider(
                 LocalGlassMenus provides glassMenus,
@@ -2046,28 +2202,38 @@ fun MeloxApp(
                     val currentSearchAction = bottomSearchActions.values.firstOrNull {
                         useBottomSearch && it.owner == searchDestination && it.active.value
                     }
-                    val searchDestinationKey = searchDestination to navigationPresentationPage.takeIf { currentRoute == AppRoute.ROOT }
-                    var preparedSearchDestination by remember { mutableStateOf<Pair<String?, Int?>?>(null) }
-                    val destinationHasSearch = !showEqualizer && useBottomSearch && when (currentRoute) {
-                        AppRoute.ROOT -> when (navigationPresentationTab) {
-                            BottomBarTab.SONGS, BottomBarTab.ALBUMS, BottomBarTab.ARTISTS -> true
-                            BottomBarTab.LIBRARY -> settings.librarySplitView &&
-                                libraryPagerSelection.selectedPage != LIBRARY_FOLDERS_TAB_INDEX
-                            else -> false
-                        }
-                        AppRoute.ALBUMS, AppRoute.ARTISTS, AppRoute.PLAYLIST_DETAIL -> true
-                        AppRoute.FOLDER_DETAIL -> uiState.folders.any {
-                            it.key == selectedFolderKey && it.tracks.isNotEmpty()
-                        }
-                        AppRoute.INTERNAL_STORAGE -> internalStorageHierarchy.directories[
-                            internalStorageHierarchy.closestDirectoryKey(internalStoragePath)
-                        ]?.tracks?.isNotEmpty() == true
-                        else -> false
-                    }
-                    if (currentSearchAction != null || !destinationHasSearch) {
-                        SideEffect { preparedSearchDestination = searchDestinationKey }
-                    }
-                    val pageNavigationHideMotion = if (!showEqualizer && currentRoute == AppRoute.ROOT) null
+                    val topNavigationRoute = desiredNavBackStack.lastOrNull()?.route
+                    val searchChromeActive = currentSearchAction?.searchOpen?.value == true ||
+                        currentSearchAction?.expanded?.value == true
+                    // Portrait keeps the bottom bar, but detail/search pages hide it. In landscape,
+                    // the same value controls the navigation rail/sidebar, which must stay visible.
+                    val hideNavigationForContent = !landscape && (
+                        searchChromeActive || topNavigationRoute in setOf(
+                            AppRoute.NETEASE_SEARCH,
+                            AppRoute.NETEASE_SEARCH_RESULT,
+                            AppRoute.NETEASE_DETAIL,
+                            AppRoute.MY_LOGIN,
+                            AppRoute.ALBUM_DETAIL,
+                            AppRoute.ARTIST_DETAIL,
+                            AppRoute.PLAYLIST_DETAIL,
+                            AppRoute.LISTENING_STATISTICS,
+                            AppRoute.NETEASE_LISTENING_RANKING,
+                            AppRoute.SETTINGS_HOME,
+                            AppRoute.THEME_SETTINGS,
+                            AppRoute.PLAYBACK_STYLE_SETTINGS,
+                            AppRoute.MAIN_BACKGROUND,
+                            AppRoute.LYRICS_SETTINGS,
+                            AppRoute.LYRICS_INTERFACE,
+                            AppRoute.PLAYBACK_BEHAVIOR,
+                            AppRoute.AUDIO_OUTPUT,
+                            AppRoute.EQUALIZER,
+                            AppRoute.ABOUT,
+                            AppRoute.SPONSOR,
+                            AppRoute.SCAN_SETTINGS,
+                            AppRoute.MUSIC_STATISTICS,
+                        )
+                        )
+                    val pageNavigationHideMotion = if (!showEqualizer && !inCloudDetail && currentRoute == AppRoute.ROOT) null
                         else secondaryPageEnterMotion(settings.navigationTransitionStyle)
                     val sidebarSelection = selectedSidebarShortcut(desiredNavBackStack, sidebarRoutes)
                     val pageScaffoldContent: @Composable () -> Unit = {
@@ -2079,9 +2245,8 @@ fun MeloxApp(
                                     progress = playerTransition.progress,
                                 )
                             },
-                            bottomSearchAction = currentSearchAction,
-                            showBottomSearch = currentSearchAction != null ||
-                                (destinationHasSearch && preparedSearchDestination != searchDestinationKey),
+                            bottomSearchAction = globalSearchAction,
+                            showBottomSearch = useBottomSearch,
                             searchExpanded = currentSearchAction?.expanded?.value == true,
                             searchOpen = currentSearchAction?.searchOpen?.value == true,
                             selectedTab = playerPagerState.selectedPage,
@@ -2106,13 +2271,16 @@ fun MeloxApp(
                                         showEqualizer = false
                                         returnToPlayerFromEqualizer = false
                                         settingsOpenedFromShortcut = false
+                                        if (navBackStack.any { (it as? AppNavDestination)?.route?.isNetEasePushedContent == true }) {
+                                            navBackStack.subList(1, navBackStack.size).clear()
+                                        }
                                         currentRoute = target
                                     }
                                 }
                             },
                             navigationHideMotion = pageNavigationHideMotion,
-                            showNavigation = shouldShowNavigation(
-                                currentRouteIsRoot = !showEqualizer && currentRoute == AppRoute.ROOT,
+                            showNavigation = !hideNavigationForContent && shouldShowNavigation(
+                                currentRouteIsRoot = !showEqualizer && !inCloudDetail && currentRoute == AppRoute.ROOT,
                                 landscape = landscape,
                                 requestedBottomBarStyle = requestedBottomBarStyle,
                                 renderedBottomBarStyle = resolveBottomBarStyle(
@@ -2121,7 +2289,8 @@ fun MeloxApp(
                                 ),
                             ),
                             showNavigationRailOnSecondary =
-                                landscape &&
+                                !hideNavigationForContent &&
+                                    landscape &&
                                     (requestedBottomBarStyle == BottomBarStyle.NORMAL || requestedBottomBarStyle == BottomBarStyle.LIQUID_GLASS),
                             persistedNavigationRailExpanded = settings.navigationRailExpanded,
                             onNavigationRailExpandedChange = viewModel::setNavigationRailExpanded,
@@ -2136,7 +2305,7 @@ fun MeloxApp(
                                     if (settings.librarySplitView) libraryPagerState.currentPageOffsetFraction else 0f
                             },
                             miniPlayer = { chrome ->
-                                MiniPlayerHost(
+                                if (currentRoute != AppRoute.MY_LOGIN) MiniPlayerHost(
                                     viewModel = viewModel,
                                     compactPlayback = compactPlaybackState,
                                     artworkState = miniArtworkState,
@@ -2299,7 +2468,15 @@ fun MeloxApp(
                                         ) {
                                             if (route.route == AppRoute.ROOT) {
                                                 // Replace the item provider together with its page count and keys.
-                                                key(rootPagerKey) { content(currentRootPadding) }
+                                                val rootActive = navBackStack.lastOrNull() == route &&
+                                                    !playerMounted && !showQueue && !showEqualizer && !menuOwnsBack
+                                                key(rootPagerKey) {
+                                                    content(
+                                                        currentRootPadding,
+                                                        rootActive,
+                                                        if (useBottomSearch) null else openGlobalSearch,
+                                                    )
+                                                }
                                             } else {
                                                 val routeBottomPadding =
                                                     currentOuterPadding
@@ -2308,6 +2485,122 @@ fun MeloxApp(
                                                     modifier = Modifier.fillMaxSize(),
                                                 ) {
                                                     when (route.route) {
+                                                    AppRoute.NETEASE_DETAIL -> {
+                                                        val entityKey = route.contentKey
+                                                        val entityRef = remember(entityKey) {
+                                                            parseNetEaseEntityKey(entityKey)
+                                                        }
+                                                        if (entityKey != null && entityRef != null) {
+                                                            LaunchedEffect(entityKey) {
+                                                                netEaseViewModel.ensureEntity(
+                                                                    entityRef.kind,
+                                                                    entityRef.id,
+                                                                )
+                                                            }
+                                                            val detail = rememberLibraryDetailForExit(
+                                                                entityKey,
+                                                                netEaseState.entityStates[entityKey],
+                                                            )
+                                                            if (detail != null) {
+                                                                val detailScrollBehavior = MiuixScrollBehavior()
+                                                                val isTop = (navBackStack.lastOrNull() as? AppNavDestination)
+                                                                    ?.entryContentKey() == route.entryContentKey()
+                                                                com.melox.player.ui.screen.netease.NetEaseEntityHost(
+                                                                    detail = detail,
+                                                                    outerPadding = currentOuterPadding,
+                                                                    scrollBehavior = detailScrollBehavior,
+                                                                    isTop = isTop,
+                                                                    melox = viewModel,
+                                                                    netEase = netEaseViewModel,
+                                                                    currentTrackUri = compactPlayback.currentItem?.contentUri,
+                                                                    onBack = navigateBack,
+                                                                    onLoadMore = {
+                                                                        netEaseViewModel.loadEntityMore(detail)
+                                                                    },
+                                                                    onAlbum = { albumId ->
+                                                                        openNetEaseDetail(NetEaseEntityKind.ALBUM, albumId)
+                                                                    },
+                                                                    onArtist = { artistId ->
+                                                                        openNetEaseDetail(NetEaseEntityKind.ARTIST, artistId)
+                                                                    },
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    AppRoute.NETEASE_SEARCH -> {
+                                                        val searchIsTop = (navBackStack.lastOrNull() as? AppNavDestination)
+                                                            ?.entryContentKey() == route.entryContentKey()
+                                                        NetEaseSearchScreen(
+                                                            state = netEaseSearchState,
+                                                            outerPadding = currentOuterPadding,
+                                                            focusRequest = globalSearchFocusRequest,
+                                                            isTop = searchIsTop,
+                                                            onBack = navigateBack,
+                                                            onSubmit = { query ->
+                                                                val cleaned = query.trim()
+                                                                if (cleaned.isNotEmpty()) {
+                                                                    val type = NetEaseSearchType.SONG
+                                                                    netEaseSearchViewModel.submit(cleaned, type)
+                                                                    val key = encodeNetEaseSearchRoute(type, cleaned)
+                                                                    val top = navBackStack.lastOrNull() as? AppNavDestination
+                                                                    if (top?.route != AppRoute.NETEASE_SEARCH_RESULT || top.contentKey != key) {
+                                                                        navBackStack.add(
+                                                                            AppNavDestination(
+                                                                                route = AppRoute.NETEASE_SEARCH_RESULT,
+                                                                                contentKey = key,
+                                                                                depth = navBackStack.size,
+                                                                            ),
+                                                                        )
+                                                                    }
+                                                                }
+                                                            },
+                                                            onClearHistory = netEaseSearchViewModel::clearHistory,
+                                                        )
+                                                    }
+
+                                                    AppRoute.NETEASE_SEARCH_RESULT -> {
+                                                        val searchRoute = remember(route.contentKey) {
+                                                            parseNetEaseSearchRoute(route.contentKey)
+                                                        }
+                                                        if (searchRoute != null) {
+                                                            LaunchedEffect(route.contentKey) {
+                                                                netEaseSearchViewModel.ensureSearch(
+                                                                    searchRoute.query,
+                                                                    searchRoute.type,
+                                                                )
+                                                            }
+                                                            val searchIsTop = (navBackStack.lastOrNull() as? AppNavDestination)
+                                                                ?.entryContentKey() == route.entryContentKey()
+                                                            NetEaseSearchResultsScreen(
+                                                                state = netEaseSearchState,
+                                                                routeKey = route.contentKey.orEmpty(),
+                                                                routeQuery = searchRoute.query,
+                                                                outerPadding = currentOuterPadding,
+                                                                focusRequest = globalSearchFocusRequest,
+                                                                isTop = searchIsTop,
+                                                                currentTrackUri = compactPlayback.currentItem?.contentUri,
+                                                                netEase = netEaseViewModel,
+                                                                melox = viewModel,
+                                                                onBack = navigateBack,
+                                                                onLiveQuery = { query ->
+                                                                    netEaseSearchViewModel.liveSearch(query)
+                                                                },
+                                                                onSelectType = netEaseSearchViewModel::selectType,
+                                                                onLoadMore = netEaseSearchViewModel::loadMore,
+                                                                onRetry = netEaseSearchViewModel::retry,
+                                                                onAlbum = { albumId ->
+                                                                    openNetEaseDetail(NetEaseEntityKind.ALBUM, albumId)
+                                                                },
+                                                                onArtist = { artistId ->
+                                                                    openNetEaseDetail(NetEaseEntityKind.ARTIST, artistId)
+                                                                },
+                                                                onPlaylist = { playlistId ->
+                                                                    openNetEaseDetail(NetEaseEntityKind.PLAYLIST, playlistId)
+                                                                },
+                                                            )
+                                                        }
+                                                    }
+
                                                     AppRoute.PLAYBACK_STYLE_SETTINGS ->
                                                         PlaybackStyleSettingsScreen(
                                                             settings = settings,
@@ -2350,14 +2643,6 @@ fun MeloxApp(
                                                                 currentRoute = AppRoute.PLAYBACK_STYLE_SETTINGS
                                                             },
                                                             onKeepPlayerScreenOnChange = viewModel::setKeepPlayerScreenOn,
-                                                            onShowSongListArtworkChange =
-                                                                viewModel::setShowSongListArtwork,
-                                                            onAllowRectangularSongListArtworkChange =
-                                                                viewModel::setAllowRectangularSongListArtwork,
-                                                            onShowSongListFileNameChange =
-                                                                viewModel::setShowSongListFileName,
-                                                            onShowSongListDurationChange =
-                                                                viewModel::setShowSongListDuration,
                                                             onPredictiveBackChange =
                                                                 viewModel::setPredictiveBackEnabled,
                                                             onNavigationTransitionStyleChange =
@@ -2366,7 +2651,6 @@ fun MeloxApp(
                                                                 viewModel::setHapticFeedbackEnabled,
                                                             liquidGlassSupported = liquidGlassSupported,
                                                             onBlurChange = viewModel::setBlurEnabled,
-                                                            onBottomBarStyleChange = viewModel::setBottomBarStyle,
                                                             onSmallPlayerBarChange = viewModel::setSmallPlayerBar,
                                                             onOpenMainBackground = {
                                                                 currentRoute = AppRoute.MAIN_BACKGROUND
@@ -2409,10 +2693,6 @@ fun MeloxApp(
                                                             listState = rememberLazyListState(),
                                                             scrollBehavior = MiuixScrollBehavior(),
                                                             onBack = navigateBack,
-                                                            onLyricsSourcePriorityChange =
-                                                                viewModel::setLyricsSourcePriority,
-                                                            onLyricsFormatPriorityChange =
-                                                                viewModel::setLyricsFormatPriority,
                                                             onShowMiniPlayerLyricsChange =
                                                                 viewModel::setShowMiniPlayerLyrics,
                                                             onShowArtworkLyricsChange =
@@ -2429,28 +2709,6 @@ fun MeloxApp(
                                                             onOpenLyricsInterface = {
                                                                 currentRoute = AppRoute.LYRICS_INTERFACE
                                                             },
-                                                        )
-
-                                                    AppRoute.CONTENT_SETTINGS ->
-                                                        ContentSettingsScreen(
-                                                            settings = settings,
-                                                            bottomContentPadding = routeBottomPadding,
-                                                            listState = rememberLazyListState(),
-                                                            scrollBehavior = MiuixScrollBehavior(),
-                                                            onBack = navigateBack,
-                                                            onBottomBarOrderChange = viewModel::setBottomBarOrder,
-                                                            onBottomBarItemCountChange = viewModel::setBottomBarItemCount,
-                                                            onSettingsEntryPageChange = viewModel::setSettingsEntryPage,
-                                                            onShowMusicTagEditorChange =
-                                                                viewModel::setShowMusicTagEditor,
-                                                            onShowLyricoEditorChange =
-                                                                viewModel::setShowLyricoEditor,
-                                                            onShowLunaBeatEditorChange =
-                                                                viewModel::setShowLunaBeatEditor,
-                                                            onShowSaltAudioEditorChange =
-                                                                viewModel::setShowSaltAudioEditor,
-                                                            onShowSaltAudioAnalyzerChange =
-                                                                viewModel::setShowSaltAudioAnalyzer,
                                                         )
 
                                                     AppRoute.LYRICS_INTERFACE -> {
@@ -2553,18 +2811,27 @@ fun MeloxApp(
                                                             onExternalEditReturned = viewModel::refreshTrackAfterExternalEdit,
                                                         )
 
-                                                    AppRoute.LISTENING_STATISTICS -> {
-                                                        ListeningStatisticsScreen(
-                                                            tracks = uiState.tracks,
-                                                            currentUri = compactPlayback.currentItem?.contentUri,
-                                                            hiddenUris = hiddenTrackUris,
-                                                            showDuration = settings.showListeningDuration,
-                                                            onShowDurationChange = viewModel::setShowListeningDuration,
-                                                            bottomContentPadding = routeBottomPadding,
-                                                            onBack = navigateBack,
-                                                            onPlay = onSongListTrackClick,
-                                                        )
-                                                    }
+                                                    AppRoute.LISTENING_STATISTICS -> ListeningStatisticsScreen(
+                                                        tracks = uiState.tracks,
+                                                        currentUri = compactPlayback.currentItem?.contentUri,
+                                                        hiddenUris = hiddenTrackUris,
+                                                        showDuration = settings.showListeningDuration,
+                                                        onShowDurationChange = viewModel::setShowListeningDuration,
+                                                        bottomContentPadding = routeBottomPadding,
+                                                        onBack = navigateBack,
+                                                        onPlay = onSongListTrackClick,
+                                                    )
+
+                                                    AppRoute.NETEASE_LISTENING_RANKING -> NetEasePlayRankingScreen(
+                                                        userId = netEaseState.profile?.userId?.takeIf { it > 0L },
+                                                        sessionEpoch = netEaseState.sessionEpoch,
+                                                        currentTrackId = currentCloudTrackId,
+                                                        bottomContentPadding = routeBottomPadding,
+                                                        onBack = navigateBack,
+                                                        onPlay = { song, queue ->
+                                                            netEaseViewModel.playSong(song, queue, viewModel)
+                                                        },
+                                                    )
 
                                                     AppRoute.MUSIC_STATISTICS ->
                                                         MusicStatisticsScreen(
@@ -2640,24 +2907,6 @@ fun MeloxApp(
                                                             currentRoute = AppRoute.SPONSOR
                                                         },
                                                     )
-
-                                                    AppRoute.BACKUP -> {
-                                                        val backupState by viewModel.backupState.collectAsStateWithLifecycle()
-                                                        BackupScreen(
-                                                            state = backupState,
-                                                            bottomContentPadding = routeBottomPadding,
-                                                            onBack = navigateBack,
-                                                            onSetLocation = { viewModel.setBackupLocation(it) },
-                                                            onCheckLocation = viewModel::refreshBackupLocation,
-                                                            onBackup = { viewModel.backup() },
-                                                            onPreviewRestore = { viewModel.previewRestore(it) },
-                                                            onRestore = viewModel::restoreBackup,
-                                                            onShareScanFolder = viewModel::grantBackupScanFolder,
-                                                            onPreviewCleanup = { viewModel.previewMissingSongs() },
-                                                            onCleanup = viewModel::clearMissingSongs,
-                                                            onDismissDialog = viewModel::dismissBackupDialog,
-                                                        )
-                                                    }
 
                                                     AppRoute.SPONSOR -> SponsorScreen(
                                                         bottomContentPadding = routeBottomPadding,
@@ -2915,6 +3164,66 @@ fun MeloxApp(
                                                     AppRoute.PLAYLISTS -> playlistLibrary(routeBottomPadding, navigateBack)
                                                     AppRoute.SETTINGS_HOME -> settingsContent(outerPadding, navigateBack)
 
+                                                    AppRoute.MY_LOGIN -> if (
+                                                        netEaseState.restoring || netEaseState.loggedIn
+                                                    ) {
+                                                        Box(Modifier.fillMaxSize())
+                                                    } else {
+                                                        NetEaseLoginScreen(
+                                                            state = netEaseState,
+                                                            outerPadding = outerPadding,
+                                                            netEaseViewModel = netEaseViewModel,
+                                                            useSmallTopAppBar = useSmallTopAppBar,
+                                                            onBack = navigateBack,
+                                                        )
+                                                    }
+                                                    AppRoute.MY_ACCOUNT -> if (
+                                                        netEaseState.restoring || !netEaseState.loggedIn
+                                                    ) {
+                                                        Box(Modifier.fillMaxSize())
+                                                    } else {
+                                                        NetEaseAccountScreen(
+                                                            state = netEaseState,
+                                                            outerPadding = outerPadding,
+                                                            netEaseViewModel = netEaseViewModel,
+                                                            useSmallTopAppBar = useSmallTopAppBar,
+                                                            onBack = navigateBack,
+                                                            onLoggedOut = { currentRoute = AppRoute.ROOT },
+                                                        )
+                                                    }
+                                                    AppRoute.MY_PLAYLISTS -> if (
+                                                        netEaseState.restoring || !netEaseState.loggedIn
+                                                    ) {
+                                                        Box(Modifier.fillMaxSize())
+                                                    } else {
+                                                        NetEaseMyPlaylistsScreen(
+                                                            state = netEaseState,
+                                                            outerPadding = outerPadding,
+                                                            netEaseViewModel = netEaseViewModel,
+                                                            useSmallTopAppBar = useSmallTopAppBar,
+                                                            onBack = navigateBack,
+                                                            onOpenPlaylist = { playlist ->
+                                                                openNetEaseDetail(NetEaseEntityKind.PLAYLIST, playlist.id)
+                                                            },
+                                                        )
+                                                    }
+                                                    AppRoute.MY_ALBUMS -> if (
+                                                        netEaseState.restoring || !netEaseState.loggedIn
+                                                    ) {
+                                                        Box(Modifier.fillMaxSize())
+                                                    } else {
+                                                        NetEaseMyAlbumsScreen(
+                                                            state = netEaseState,
+                                                            outerPadding = outerPadding,
+                                                            netEaseViewModel = netEaseViewModel,
+                                                            useSmallTopAppBar = useSmallTopAppBar,
+                                                            onBack = navigateBack,
+                                                            onOpenAlbum = { album ->
+                                                                openNetEaseDetail(NetEaseEntityKind.ALBUM, album.id)
+                                                            },
+                                                        )
+                                                    }
+
                                                     AppRoute.PLAYLIST_DETAIL -> {
                                                         val playlist = remember(
                                                             playlistState.playlists,
@@ -3033,6 +3342,15 @@ fun MeloxApp(
                         } else playbackArtworkColor
                         FullPlayerHost(
                             viewModel = viewModel,
+                            netEase = netEaseViewModel,
+                            onOpenNetEaseAlbum = {
+                                closePlayer()
+                                openNetEaseDetail(NetEaseEntityKind.ALBUM, it)
+                            },
+                            onOpenNetEaseArtist = {
+                                closePlayer()
+                                openNetEaseDetail(NetEaseEntityKind.ARTIST, it)
+                            },
                             compactPlayback = compactPlaybackState,
                             artworkState = artworkState,
                             onArtworkDisplaySizeChanged = { artworkDisplaySizePx = it },

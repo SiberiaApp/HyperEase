@@ -6,10 +6,6 @@ import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.TaskAction
 import org.gradle.work.DisableCachingByDefault
-import java.time.ZoneId
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -42,8 +38,7 @@ val releaseSigningValues = listOf(
 val releaseSigningConfigured = localPropertiesFile.isFile &&
     releaseKeystoreFile?.isFile == true &&
     releaseSigningValues.all { (_, value) -> !value.isNullOrBlank() }
-val appVersionName = "2.1.1-" + ZonedDateTime.now(ZoneId.of("Asia/Shanghai"))
-    .format(DateTimeFormatter.ofPattern("yyMMddHHmm"))
+val appVersionName = "0.1.4"
 val releaseTaskRequested = gradle.startParameter.taskNames.any { taskName ->
     taskName.equals("assemble", ignoreCase = true) ||
         taskName.endsWith(":assemble", ignoreCase = true) ||
@@ -71,7 +66,7 @@ if (releaseTaskRequested && !releaseSigningConfigured) {
 }
 
 android {
-    ndkVersion = "30.0.16248370"
+    ndkVersion = "28.2.13676358"
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -90,10 +85,10 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.melox.player"
+        applicationId = "com.hyperease.player"
         minSdk = 28
         targetSdk = 37
-        versionCode = 12
+        versionCode = 16
         versionName = appVersionName
 
         ndk {
@@ -158,11 +153,12 @@ abstract class RenameReleaseApkTask : DefaultTask() {
     @TaskAction
     fun copyVersionedApk() {
         val outputDirectory = apkDirectory.get().asFile
-        val targetFile = outputDirectory.resolve("Melox_${versionName.get()}.apk")
+        val targetFile = outputDirectory.resolve("HyperEase_${versionName.get()}.apk")
         val sourceFile = outputDirectory
             .listFiles { candidate ->
                 candidate.isFile &&
                     candidate.extension == "apk" &&
+                    !candidate.name.startsWith("HyperEase_") &&
                     !candidate.name.startsWith("Melox_")
             }
             ?.maxByOrNull { candidate -> candidate.lastModified() }
@@ -220,7 +216,14 @@ dependencies {
     implementation(libs.reorderable)
     implementation(files("../third_party/taglib/taglib-scan.aar"))
     implementation(libs.tinypinyin)
+    implementation(variantOf(libs.zstd.jni) { artifactType("aar") })
+    testRuntimeOnly(libs.zstd.jni)
+implementation("com.squareup.okhttp3:okhttp:4.12.0")
+implementation("com.google.zxing:core:3.5.3")
+implementation("io.coil-kt:coil-compose:2.7.0")
+implementation("io.github.proify.lyricon:provider:0.1.85")
     testImplementation(libs.junit)
+    testImplementation("org.json:json:20240303")
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
 }

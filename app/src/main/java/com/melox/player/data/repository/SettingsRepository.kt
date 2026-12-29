@@ -50,6 +50,8 @@ import android.os.Build
 import com.melox.player.model.availableBottomBarStyle
 import com.melox.player.model.BottomBarStyle
 import com.melox.player.model.BottomBarTab
+import com.melox.player.model.netEaseRootTabs
+import com.melox.player.model.resolveNetEaseDefaultHomePage
 import com.melox.player.model.VISIBLE_BOTTOM_BAR_TABS
 import com.melox.player.model.MIN_BOTTOM_BAR_TABS
 import com.melox.player.model.MAX_BOTTOM_BAR_TABS
@@ -152,10 +154,10 @@ class SettingsRepository(context: Context) {
     }
 
     private fun decodeSettings(preferences: Preferences): AppSettings {
-        val bottomBarItemCount = (preferences[Keys.BottomBarItemCount] ?: VISIBLE_BOTTOM_BAR_TABS)
-            .coerceIn(MIN_BOTTOM_BAR_TABS, MAX_BOTTOM_BAR_TABS)
-        val bottomBarOrder = parseBottomBarOrder(preferences[Keys.BottomBarOrder], bottomBarItemCount)
-        val visibleBottomBarTabs = bottomBarOrder.take(bottomBarItemCount)
+        // The NetEase shell has one fixed product order. Legacy DataStore values stay
+        // untouched for backup compatibility, but never override these three roots.
+        val bottomBarItemCount = netEaseRootTabs.size
+        val bottomBarOrder = netEaseRootTabs
         return AppSettings(
             themeMode = preferences[Keys.ThemeMode]
                 ?.let { storedValue ->
@@ -195,8 +197,8 @@ class SettingsRepository(context: Context) {
             immersiveBackgroundStyle = preferences[Keys.ImmersiveBackgroundStyle]
                 ?.let { enumValueOrDefault(it, PlaybackColorStyle.ADAPTIVE) }
                 ?: PlaybackColorStyle.ADAPTIVE,
-            showSongListArtwork = preferences[Keys.ShowSongListArtwork] ?: true,
-            allowRectangularSongListArtwork = preferences[Keys.AllowRectangularSongListArtwork] ?: true,
+            showSongListArtwork = true,
+            allowRectangularSongListArtwork = true,
             coverShape = preferences[Keys.CoverShape]
                 ?.let { enumValueOrDefault(it, CoverShape.DEFAULT) }
                 ?: if (preferences[Keys.CircularArtwork] == true) {
@@ -205,8 +207,8 @@ class SettingsRepository(context: Context) {
                     CoverShape.DEFAULT
                 },
             artworkFlipAnimation = preferences[Keys.ArtworkFlipAnimation] ?: true,
-            showSongListFileName = preferences[Keys.ShowSongListFileName] ?: false,
-            showSongListDuration = preferences[Keys.ShowSongListDuration] ?: true,
+            showSongListFileName = false,
+            showSongListDuration = true,
             showListeningDuration = preferences[Keys.ShowListeningDuration] ?: false,
             playbackSpeed = preferences[Keys.PlaybackSpeed]
                 ?.let(::normalizePlaybackSpeed) ?: 1f,
@@ -246,10 +248,10 @@ class SettingsRepository(context: Context) {
                 preferences[Keys.LyricAnimationMode],
                 preferences[Keys.LegacyForceWordByWordLyrics],
             ),
-            lyricBlurEnabled = preferences[Keys.LyricBlurEnabled] ?: false,
+            lyricBlurEnabled = preferences[Keys.LyricBlurEnabled] ?: true,
             lyricAdvanceEnabled = preferences[Keys.LyricAdvanceEnabled] ?: false,
             centerLyrics = preferences[Keys.CenterLyrics] ?: false,
-            leftAlignPlayerTitle = preferences[Keys.LeftAlignPlayerTitle] ?: false,
+            leftAlignPlayerTitle = preferences[Keys.LeftAlignPlayerTitle] ?: true,
             hideControlsOnLyrics = preferences[Keys.HideControlsOnLyrics] ?: false,
             showLyricsTranslation = preferences[Keys.ShowLyricsTranslation] ?: true,
             autoLyricsReading = preferences[Keys.AutoLyricsReading] ?: true,
@@ -258,7 +260,7 @@ class SettingsRepository(context: Context) {
                 ?.let { enumValueOrDefault(it, LyricsTranslationLanguage.AUTO) }
                 ?: LyricsTranslationLanguage.AUTO,
             showMiniPlayerLyrics = preferences[Keys.ShowMiniPlayerLyrics] ?: true,
-            showArtworkLyrics = preferences[Keys.ShowArtworkLyrics] ?: false,
+            showArtworkLyrics = preferences[Keys.ShowArtworkLyrics] ?: true,
             artworkLyricTextSizeSp = (preferences[Keys.ArtworkLyricTextSizeSp] ?: DEFAULT_ARTWORK_LYRIC_TEXT_SIZE_SP)
                 .coerceIn(ArtworkLyricTextSizeRange),
             showNotificationLyrics = preferences[Keys.ShowNotificationLyrics] ?: false,
@@ -279,26 +281,12 @@ class SettingsRepository(context: Context) {
             showLunaBeatEditor = preferences[Keys.ShowLunaBeatEditor] ?: true,
             showSaltAudioEditor = preferences[Keys.ShowSaltAudioEditor] ?: true,
             showSaltAudioAnalyzer = preferences[Keys.ShowSaltAudioAnalyzer] ?: true,
-            lyricsSourcePriority = preferences[Keys.LyricsSourcePriority]
-                ?.let { storedValue ->
-                    enumValueOrDefault(storedValue, LyricsSourcePriority.EMBEDDED)
-                }
-                ?: LyricsSourcePriority.EMBEDDED,
-            lyricsFormatPriority = preferences[Keys.LyricsFormatPriority]
-                ?.let { storedValue ->
-                    enumValueOrDefault(storedValue, LyricsFormatPriority.LRC)
-                }
-                ?: LyricsFormatPriority.LRC,
+            lyricsSourcePriority = LyricsSourcePriority.EMBEDDED,
+            lyricsFormatPriority = LyricsFormatPriority.TTML,
             bottomBarOrder = bottomBarOrder,
             bottomBarItemCount = bottomBarItemCount,
-            settingsEntryPage = preferences[Keys.SettingsEntryPage]
-                ?.let { stored -> BottomBarTab.entries.firstOrNull { it.name == stored } }
-                ?.let { resolveSettingsEntryPage(it, visibleBottomBarTabs) },
-            selectedBottomBarStyle = resolveStoredNavigationStyle(
-                stored = preferences[Keys.NavigationBarStyle],
-                legacyStyle = preferences[Keys.BottomBarStyle],
-                floating = preferences[Keys.FloatingBottomBar],
-            ).let { availableBottomBarStyle(it, Build.VERSION.SDK_INT >= 33) },
+            settingsEntryPage = null,
+            selectedBottomBarStyle = BottomBarStyle.GLASS,
             blurEnabled = preferences[Keys.BlurEnabled] ?: true,
             smallPlayerBar = preferences[Keys.SmallPlayerBar] ?: false,
             immersiveMode = preferences[Keys.ImmersiveMode] ?: false,
@@ -352,7 +340,7 @@ class SettingsRepository(context: Context) {
             playlistSortConfigs = decodePlaylistSortConfigs(
                 preferences[Keys.PlaylistSortConfigs].orEmpty(),
             ),
-            defaultHomePage = resolveDefaultHomePage(preferences[Keys.DefaultHomePage], bottomBarOrder, bottomBarItemCount),
+            defaultHomePage = resolveNetEaseDefaultHomePage(preferences[Keys.DefaultHomePage]),
         )
     }
 
@@ -856,43 +844,14 @@ class SettingsRepository(context: Context) {
         }
     }
 
-    suspend fun setBottomBarOrder(order: List<BottomBarTab>) {
-        val count = settings.first().bottomBarItemCount
-        val normalized = normalizeBottomBarOrder(order, count)
-        dataStore.edit { preferences ->
-            preferences[Keys.BottomBarOrder] = normalized.joinToString(",") { tab -> tab.name }
-            preferences[Keys.DefaultHomePage] = resolveDefaultHomePage(
-                preferences[Keys.DefaultHomePage], normalized, count,
-            ).name
-        }
-    }
+    @Deprecated("The NetEase shell keeps a fixed HOME / EXPLORE / MY order.")
+    suspend fun setBottomBarOrder(order: List<BottomBarTab>) = Unit
 
-    suspend fun setBottomBarItemCount(count: Int) {
-        val normalizedCount = count.coerceIn(MIN_BOTTOM_BAR_TABS, MAX_BOTTOM_BAR_TABS)
-        dataStore.edit { preferences ->
-            val order = normalizeBottomBarOrder(parseBottomBarOrder(preferences[Keys.BottomBarOrder]), normalizedCount)
-            preferences[Keys.BottomBarItemCount] = normalizedCount
-            preferences[Keys.BottomBarOrder] = order.joinToString(",") { it.name }
-            preferences[Keys.DefaultHomePage] = resolveDefaultHomePage(
-                preferences[Keys.DefaultHomePage], order, normalizedCount,
-            ).name
-        }
-    }
+    @Deprecated("The NetEase shell keeps a fixed three-tab order.")
+    suspend fun setBottomBarItemCount(count: Int) = Unit
 
-    suspend fun setSettingsEntryPage(page: BottomBarTab?) {
-        dataStore.edit { preferences ->
-            if (page == null) {
-                preferences.remove(Keys.SettingsEntryPage)
-            } else {
-                val count = (preferences[Keys.BottomBarItemCount] ?: VISIBLE_BOTTOM_BAR_TABS)
-                    .coerceIn(MIN_BOTTOM_BAR_TABS, MAX_BOTTOM_BAR_TABS)
-                val visible = parseBottomBarOrder(preferences[Keys.BottomBarOrder], count).take(count)
-                resolveSettingsEntryPage(page, visible)?.let { resolved ->
-                    preferences[Keys.SettingsEntryPage] = resolved.name
-                }
-            }
-        }
-    }
+    @Deprecated("Settings live on the Me page; the stored entry position is ignored.")
+    suspend fun setSettingsEntryPage(page: BottomBarTab?) = Unit
 
     suspend fun setBottomBarStyle(bottomBarStyle: BottomBarStyle) {
         if (availableBottomBarStyle(bottomBarStyle, Build.VERSION.SDK_INT >= 33) != bottomBarStyle) return
@@ -996,11 +955,9 @@ class SettingsRepository(context: Context) {
     }
 
     suspend fun setDefaultHomePage(defaultHomePage: BottomBarTab) {
+        val resolved = resolveNetEaseDefaultHomePage(defaultHomePage.name)
         dataStore.edit { preferences ->
-            val count = (preferences[Keys.BottomBarItemCount] ?: VISIBLE_BOTTOM_BAR_TABS)
-                .coerceIn(MIN_BOTTOM_BAR_TABS, MAX_BOTTOM_BAR_TABS)
-            val choices = parseBottomBarOrder(preferences[Keys.BottomBarOrder], count).defaultHomePageChoices(count)
-            if (defaultHomePage in choices) preferences[Keys.DefaultHomePage] = defaultHomePage.name
+            preferences[Keys.DefaultHomePage] = resolved.name
         }
     }
 
@@ -1105,15 +1062,15 @@ class SettingsRepository(context: Context) {
             booleanPreferencesKey("show_notification_playback_mode_button")
         val ShowNotificationCloseButton =
             booleanPreferencesKey("show_notification_close_button")
-        val LyricFontScale = floatPreferencesKey("lyric_font_scale_v2")
+        val LyricFontScale = floatPreferencesKey("lyric_font_scale_netease")
         val LegacyLyricFontScale = floatPreferencesKey("lyric_font_scale")
-        val LyricFontWeight = intPreferencesKey("lyric_font_weight")
+        val LyricFontWeight = intPreferencesKey("lyric_font_weight_netease")
         val LyricAnimationMode = stringPreferencesKey("lyric_animation_mode")
         val LegacyForceWordByWordLyrics = booleanPreferencesKey("force_word_by_word_lyrics")
-        val LyricBlurEnabled = booleanPreferencesKey("lyric_blur_enabled")
+        val LyricBlurEnabled = booleanPreferencesKey("lyric_blur_enabled_netease")
         val LyricAdvanceEnabled = booleanPreferencesKey("lyric_advance_enabled")
         val CenterLyrics = booleanPreferencesKey("center_lyrics")
-        val LeftAlignPlayerTitle = booleanPreferencesKey("left_align_player_title")
+        val LeftAlignPlayerTitle = booleanPreferencesKey("left_align_player_title_netease")
         val HideControlsOnLyrics = booleanPreferencesKey("hide_controls_on_lyrics")
         val ShowLyricsTranslation = booleanPreferencesKey("show_lyrics_translation")
         val AutoLyricsReading = booleanPreferencesKey("auto_lyrics_reading")
@@ -1239,8 +1196,8 @@ private const val LEGACY_ALBUM_GRID_THREE_ORDINAL = 2
 private const val LEGACY_LYRIC_FONT_BASE_SCALE = 0.8f
 private const val MIN_LYRIC_FONT_SCALE = 0.6666667f
 private const val MAX_LYRIC_FONT_SCALE = 2f
-private const val DEFAULT_LYRIC_FONT_SCALE = 1f
+private const val DEFAULT_LYRIC_FONT_SCALE = 1.25f
 private const val MIN_LYRIC_FONT_WEIGHT = 100
 private const val MAX_LYRIC_FONT_WEIGHT = 900
-private const val DEFAULT_LYRIC_FONT_WEIGHT = 400
+private const val DEFAULT_LYRIC_FONT_WEIGHT = 500
 private const val LYRICS_FONT_WEIGHT_STEP = 100

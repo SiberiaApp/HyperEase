@@ -23,6 +23,12 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.ResolvingDataSource
+import com.melox.player.data.netease.NetEaseLyricsRegistry
+import com.melox.player.data.netease.netEaseId
+import com.melox.player.data.netease.TrackUnavailable
+import java.io.IOException
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
@@ -30,6 +36,7 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import com.melox.player.BuildConfig.APPLICATION_ID
 import com.melox.player.MainActivity
 import com.melox.player.MeloxApplication
 import com.melox.player.R
@@ -71,21 +78,22 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** Owns background audio playback and exposes it to Android system media controls. */
 internal const val ACTION_CLOSE_APPLICATION_COMMAND =
-    "com.melox.player.action.CLOSE_APPLICATION_COMMAND"
-internal const val ACTION_REMOVE_QUEUE_CONTENT_URIS = "com.melox.player.action.REMOVE_QUEUE_CONTENT_URIS"
+    "$APPLICATION_ID.action.CLOSE_APPLICATION_COMMAND"
+internal const val ACTION_REMOVE_QUEUE_CONTENT_URIS = "$APPLICATION_ID.action.REMOVE_QUEUE_CONTENT_URIS"
 internal const val EXTRA_REMOVED_CONTENT_URIS = "removed_content_uris"
-internal const val ACTION_REFRESH_PLAYBACK_LYRICS = "com.melox.player.action.REFRESH_PLAYBACK_LYRICS"
+internal const val ACTION_CLOUD_QUALITY = "$APPLICATION_ID.action.CLOUD_QUALITY"
+internal const val ACTION_REFRESH_PLAYBACK_LYRICS = "$APPLICATION_ID.action.REFRESH_PLAYBACK_LYRICS"
 internal const val EXTRA_LYRICS_CONTENT_URI = "lyrics_content_uri"
-internal const val ACTION_SET_PAUSE_FADE = "com.melox.player.action.SET_PAUSE_FADE"
-internal const val ACTION_SET_PLAYBACK_INTENT = "com.melox.player.action.SET_PLAYBACK_INTENT"
-internal const val ACTION_APPLY_STARTUP_PLAYBACK = "com.melox.player.action.APPLY_STARTUP_PLAYBACK"
+internal const val ACTION_SET_PAUSE_FADE = "$APPLICATION_ID.action.SET_PAUSE_FADE"
+internal const val ACTION_SET_PLAYBACK_INTENT = "$APPLICATION_ID.action.SET_PLAYBACK_INTENT"
+internal const val ACTION_APPLY_STARTUP_PLAYBACK = "$APPLICATION_ID.action.APPLY_STARTUP_PLAYBACK"
 internal const val EXTRA_ALLOW_STARTUP_AUTO_PLAY = "allow_startup_auto_play"
-internal const val ACTION_SET_PLAYBACK_SPEED = "com.melox.player.action.SET_PLAYBACK_SPEED"
-internal const val ACTION_SET_HIGH_PRECISION_OUTPUT = "com.melox.player.action.SET_HIGH_PRECISION_OUTPUT"
-internal const val ACTION_START_SLEEP_TIMER = "com.melox.player.action.START_SLEEP_TIMER"
-internal const val ACTION_CANCEL_SLEEP_TIMER = "com.melox.player.action.CANCEL_SLEEP_TIMER"
-internal const val ACTION_SET_TIMER_EXTENSION = "com.melox.player.action.SET_TIMER_EXTENSION"
-internal const val ACTION_ACKNOWLEDGE_TIMER_INTERRUPTION = "com.melox.player.action.ACKNOWLEDGE_TIMER_INTERRUPTION"
+internal const val ACTION_SET_PLAYBACK_SPEED = "$APPLICATION_ID.action.SET_PLAYBACK_SPEED"
+internal const val ACTION_SET_HIGH_PRECISION_OUTPUT = "$APPLICATION_ID.action.SET_HIGH_PRECISION_OUTPUT"
+internal const val ACTION_START_SLEEP_TIMER = "$APPLICATION_ID.action.START_SLEEP_TIMER"
+internal const val ACTION_CANCEL_SLEEP_TIMER = "$APPLICATION_ID.action.CANCEL_SLEEP_TIMER"
+internal const val ACTION_SET_TIMER_EXTENSION = "$APPLICATION_ID.action.SET_TIMER_EXTENSION"
+internal const val ACTION_ACKNOWLEDGE_TIMER_INTERRUPTION = "$APPLICATION_ID.action.ACKNOWLEDGE_TIMER_INTERRUPTION"
 internal const val EXTRA_SLEEP_TIMER_STATE = "sleep_timer_state"
 internal const val EXTRA_TIMER_SECONDS = "timer_seconds"
 internal const val EXTRA_TIMER_EXTENSION = "timer_extension"
@@ -102,6 +110,7 @@ internal const val EXTRA_CLOSE_AFTER_EXTENSION = "close_after_extension"
 internal const val EXTRA_EXTENSION_EXPECTED_INDEX = "extension_expected_index"
 
 private val COLOR_OS_BRANDS = setOf("oppo", "oneplus", "realme")
+private const val CLOUD_PREFETCH_AHEAD = 3
 
 @OptIn(UnstableApi::class)
 class PlaybackService : MediaSessionService() {
@@ -113,6 +122,7 @@ class PlaybackService : MediaSessionService() {
     }
     private var listeningTransition = false
     private var listeningCheckpoint: Job? = null
+    private val neteaseScrobble by lazy { NeteaseScrobbleTracker(application as MeloxApplication) }
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val desktopLyrics by lazy {
         DesktopLyrics(
@@ -245,9 +255,178 @@ class PlaybackService : MediaSessionService() {
             if (extended) closeAfterExtendedTimer(expectedIndex ?: -1) else closeApplication()
         },
     )
+    private val netEase by lazy { (application as MeloxApplication).netEase }
+    private val lyriconBridge by lazy { LyriconBridge(this) }
+    private var qualityJob: Job? = null
+
+    private fun changeCloudQuality(id: Long, quality: com.melox.player.data.netease.NetEaseQuality) {
+        val player = activePlayer ?: return
+        val item = player.currentMediaItem ?: return
+        val index = player.currentMediaItemIndex
+        if (netEaseId(item.localConfiguration?.uri?.toString()) != id) return
+        qualityJob?.cancel()
+        qualityJob = serviceScope.launch {
+            fun stillCurrent() = activePlayer === player && player.currentMediaItemIndex == index &&
+                player.currentMediaItem == item && !isClosing
+            fun message(text: Int) {
+                if (stillCurrent()) android.widget.Toast.makeText(this@PlaybackService, text, android.widget.Toast.LENGTH_SHORT).show()
+            }
+            val stream = try {
+                withContext(Dispatchers.IO) { netEase.resolveStream(id, quality) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: TrackUnavailable) {
+                message(R.string.ncm_no_quality)
+                return@launch
+            } catch (_: Exception) {
+                message(R.string.ncm_change_failed)
+                return@launch
+            }
+            if (!stillCurrent()) return@launch
+            if (stream.trial || stream.quality != quality) {
+                message(R.string.ncm_no_quality)
+                return@launch
+            }
+            val position = player.currentPosition.coerceAtLeast(0L)
+            val items = List(player.mediaItemCount, player::getMediaItemAt)
+            trackTransitions.reset()
+            netEase.chooseQuality(quality)
+            // Rebuild prepared sources, preserving playWhenReady, speed, repeat mode and the edited queue.
+            player.setMediaItems(items, index, position)
+            player.prepare()
+        }
+    }
+
+    private var cloudLyricUri: String? = null
+    private var cloudLyricJob: Job? = null
+    private val cloudPrefetchJobs = mutableMapOf<String, Job>()
+    private var cloudPrefetchSignature: String? = null
+    private val unavailable = mutableSetOf<String>()
+
+    private data class UpcomingCloudTrack(
+        val item: PlaybackQueueItem,
+        val uri: String,
+        val id: Long,
+    )
+
+    private fun syncCloudLyrics(player: Player) {
+        val item = player.currentMediaItem?.toPlaybackQueueItem()
+        val uri = item?.contentUri
+        if (cloudLyricUri == uri) return
+        qualityJob?.cancel()
+        cloudLyricJob?.cancel()
+        cloudLyricUri = uri
+        val id = netEaseId(uri) ?: return
+        if (item == null || uri == null || !NetEaseLyricsRegistry.beginLoading(uri)) return
+        cloudLyricJob = serviceScope.launch {
+            try {
+                val lyrics = withContext(Dispatchers.IO) {
+                    netEase.loadLyrics(id, item.title, item.artist.orEmpty(), item.album.orEmpty(), item.durationMs)
+                } ?: return@launch
+                NetEaseLyricsRegistry.register(uri, lyrics.candidates, lyrics.defaultCandidateId)
+                updatePlaybackLyrics(uri)
+                updateSessionLyrics(uri)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Lyrics are independent of the audio stream.
+            } finally {
+                NetEaseLyricsRegistry.finishLoading(uri)
+            }
+        }
+    }
+
+    /**
+     * Warm the stream URL cache and lyrics registry for the next few NetEase tracks.
+     * The current track keeps using its existing loader/lyrics path; this only fills caches.
+     */
+    private fun prefetchUpcomingCloud(player: Player) {
+        if (player !== activePlayer || isClosing || !player.playWhenReady) {
+            cloudPrefetchSignature = null
+            return
+        }
+        val currentIndex = player.currentMediaItemIndex
+        val available = player.mediaItemCount - currentIndex - 1
+        if (currentIndex < 0 || available <= 0) {
+            cloudPrefetchSignature = null
+            return
+        }
+        val quality = netEase.preferredQuality.level
+        val upcoming = buildList {
+            for (offset in 1..minOf(CLOUD_PREFETCH_AHEAD, available)) {
+                val item = player.getMediaItemAt(currentIndex + offset).toPlaybackQueueItem()
+                val uri = item.contentUri
+                val id = netEaseId(uri) ?: continue
+                add(UpcomingCloudTrack(item, uri, id))
+            }
+        }.distinctBy { it.id }
+        val signature = "$currentIndex|$quality|${upcoming.joinToString(",") { "${it.id}@${it.uri}" }}"
+        if (signature == cloudPrefetchSignature) return
+        cloudPrefetchSignature = signature
+        for (track in upcoming) {
+            val jobKey = "${track.id}:$quality"
+            if (cloudPrefetchJobs[jobKey]?.isActive == true) continue
+            cloudPrefetchJobs[jobKey] = serviceScope.launch {
+                try {
+                    withContext(Dispatchers.IO) { netEase.prefetchStream(track.id) }
+                    if (
+                        NetEaseLyricsRegistry.entryFor(track.uri) == null &&
+                        NetEaseLyricsRegistry.beginLoading(track.uri)
+                    ) {
+                        try {
+                            val lyrics = withContext(Dispatchers.IO) {
+                                netEase.loadLyrics(
+                                    track.id,
+                                    track.item.title,
+                                    track.item.artist.orEmpty(),
+                                    track.item.album.orEmpty(),
+                                    track.item.durationMs,
+                                )
+                            }
+                            if (lyrics != null) {
+                                NetEaseLyricsRegistry.register(
+                                    track.uri,
+                                    lyrics.candidates,
+                                    lyrics.defaultCandidateId,
+                                )
+                                if (
+                                    activePlayer?.currentMediaItem
+                                        ?.toPlaybackQueueItem()
+                                        ?.contentUri == track.uri
+                                ) {
+                                    updatePlaybackLyrics(track.uri)
+                                    updateSessionLyrics(track.uri)
+                                }
+                            }
+                        } finally {
+                            NetEaseLyricsRegistry.finishLoading(track.uri)
+                        }
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                } finally {
+                    cloudPrefetchJobs.remove(jobKey)
+                }
+            }
+        }
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             if (player !== activePlayer) return
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
+                syncCloudLyrics(player)
+            }
+            if (events.containsAny(
+                    Player.EVENT_MEDIA_ITEM_TRANSITION,
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_IS_PLAYING_CHANGED,
+                )
+            ) {
+                prefetchUpcomingCloud(player)
+            }
+            if (player.playbackState == Player.STATE_READY) unavailable.clear()
             updatePlaybackLyrics()
             if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) ||
                 events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
@@ -255,12 +434,20 @@ class PlaybackService : MediaSessionService() {
             ) {
                 updateListening(player, newPlay = listeningTransition)
                 listeningTransition = false
+                if (!events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                    neteaseScrobble.onPlaybackStateChanged(player)
+                    neteaseScrobble.onTick(player)
+                }
             }
+            lyriconBridge.sync(player, playbackLyricsSettings)
             if (player.isPlaying && listeningCheckpoint == null) {
                 listeningCheckpoint = serviceScope.launch {
                     while (isActive) {
                         delay(5_000L)
-                        activePlayer?.let { updateListening(it) }
+                        activePlayer?.let {
+                            updateListening(it)
+                            neteaseScrobble.onTick(it)
+                        }
                     }
                 }
             } else if (!player.isPlaying) {
@@ -397,6 +584,7 @@ class PlaybackService : MediaSessionService() {
                         }
                         if (controller.packageName == packageName) {
                             add(SessionCommand(ACTION_REFRESH_PLAYBACK_LYRICS, Bundle.EMPTY))
+                            add(SessionCommand(ACTION_CLOUD_QUALITY, Bundle.EMPTY))
                         }
                     }.build(),
                 )
@@ -444,6 +632,15 @@ class PlaybackService : MediaSessionService() {
                 val uris = args.getStringArrayList(EXTRA_REMOVED_CONTENT_URIS).orEmpty().toSet()
                 if (snapshotRestorePending) deferredRemovedContentUris += uris
                 else session.player.removePlaybackContentUris(uris)
+                Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+
+            ACTION_CLOUD_QUALITY -> {
+                if (controller.packageName == packageName) {
+                    com.melox.player.data.netease.NetEaseQuality.from(args.getString("level"))?.let {
+                        changeCloudQuality(args.getLong("id"), it)
+                    }
+                }
                 Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
 
@@ -521,7 +718,7 @@ class PlaybackService : MediaSessionService() {
         val notificationProvider = object : DefaultMediaNotificationProvider(this) {
             override fun getNotificationContentTitle(metadata: MediaMetadata): CharSequence? =
                 metadata.displayTitle ?: super.getNotificationContentTitle(metadata)
-        }.apply { setSmallIcon(R.drawable.ic_notification_melox) }
+        }.apply { setSmallIcon(R.drawable.ic_notification_hyperease) }
         setMediaNotificationProvider(notificationProvider)
         snapshotStore = PlaybackSnapshotStore(this)
         miniSnapshotStore = MiniPlaybackSnapshotStore(this)
@@ -556,7 +753,9 @@ class PlaybackService : MediaSessionService() {
             (Build.BRAND.lowercase() in COLOR_OS_BRANDS || Build.MANUFACTURER.lowercase() in COLOR_OS_BRANDS)
         sessionPlayer = PlaybackSessionPlayer(player, packageName, publishColorOsMetadata)
         activePlayer = player
+        neteaseScrobble.syncInitial(player)
         playbackLyricsSettings = startupSettings
+        lyriconBridge.start()
         desktopLyrics.updateSettings(startupSettings)
         desktopLyrics.updateVisibility((application as MeloxApplication).playbackUiVisibility.value)
         trackTransitions = TrackTransitionController(
@@ -583,6 +782,7 @@ class PlaybackService : MediaSessionService() {
             },
         )
         updatePlaybackLyrics()
+        lyriconBridge.sync(activePlayer, playbackLyricsSettings)
         serviceScope.launch {
             (application as MeloxApplication).playbackUiVisibility.collect(desktopLyrics::updateVisibility)
         }
@@ -592,6 +792,7 @@ class PlaybackService : MediaSessionService() {
                 playbackLyricsSettings = settings
                 desktopLyrics.updateSettings(settings)
                 updatePlaybackLyrics()
+                lyriconBridge.sync(activePlayer, playbackLyricsSettings)
                 if (settings.lyricsSourcePriority != previous.lyricsSourcePriority ||
                     settings.lyricsFormatPriority != previous.lyricsFormatPriority
                 ) {
@@ -711,6 +912,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         (application as MeloxApplication).checkpointListening = null
+        neteaseScrobble.flushOnStop()
         trackTransitions.release()
         sessionLyricsJob?.cancel()
         desktopLyrics.release()
@@ -727,6 +929,7 @@ class PlaybackService : MediaSessionService() {
             release()
         }
         activePlayer = null
+        lyriconBridge.stop()
         serviceScope.cancel()
         mediaSession = null
         (application as MeloxApplication).fairMemoryManager.savePlayback = null
@@ -772,7 +975,19 @@ class PlaybackService : MediaSessionService() {
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
         deck = ExoPlayer.Builder(this, renderersFactory)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(this, PlaybackExtractorsFactory()))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(
+                ResolvingDataSource.Factory(DefaultDataSource.Factory(this)) { spec ->
+                    val id = netEaseId(spec.uri.toString()) ?: return@Factory spec
+                    try {
+                        spec.withUri(android.net.Uri.parse(netEase.playbackUrl(id)))
+                    } catch (failure: IOException) {
+                        throw failure
+                    } catch (failure: Exception) {
+                        throw IOException("Failed to load NetEase stream", failure)
+                    }
+                },
+                PlaybackExtractorsFactory(),
+            ))
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)
@@ -806,11 +1021,33 @@ class PlaybackService : MediaSessionService() {
                         }
                     }
 
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        if (owner !== activePlayer || !owner.playWhenReady ||
+                            generateSequence<Throwable>(error) { it.cause }.none { it is TrackUnavailable }) return
+                        val failed = owner.currentMediaItem ?: return
+                        unavailable.add(failed.mediaId)
+                        val next = owner.nextMediaItemIndex
+                        if (next !in 0 until owner.mediaItemCount || owner.getMediaItemAt(next).mediaId in unavailable) return
+                        serviceScope.launch {
+                            kotlinx.coroutines.yield()
+                            if (owner === activePlayer && owner.playerError === error && owner.playWhenReady &&
+                                owner.currentMediaItem == failed && owner.nextMediaItemIndex == next) {
+                                owner.seekToDefaultPosition(next)
+                                owner.prepare()
+                            }
+                        }
+                    }
+
                     override fun onMediaItemTransition(
                         mediaItem: androidx.media3.common.MediaItem?,
                         reason: Int,
                     ) {
                         if (owner === activePlayer) {
+                            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                                neteaseScrobble.onAutoTransition(owner)
+                            } else {
+                                neteaseScrobble.onMediaItemTransition(owner, reason)
+                            }
                             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) trackTransitions.reset()
                             val restart = reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
                             listeningTransition = !snapshotRestorePending && restart
@@ -878,9 +1115,9 @@ class PlaybackService : MediaSessionService() {
             sessionPlayer.publishSessionLyrics(null, null)
         }
         sessionLyricsJob = if (request == null) null else serviceScope.launch {
-            val lineLrc = try {
+            val document = try {
                 withContext(Dispatchers.IO) {
-                    lyricsRepository.loadForPlayback(request, refreshContentUri != null)?.lines?.let(::sessionLineLrc)
+                    lyricsRepository.loadForPlayback(request, refreshContentUri != null)
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -888,7 +1125,11 @@ class PlaybackService : MediaSessionService() {
                 Log.w("PlaybackService", "Unable to load media session lyrics", exception)
                 return@launch
             }
+            val lineLrc = document?.lines?.let(::sessionLineLrc)
             sessionPlayer.publishSessionLyrics(item, lineLrc)
+            if (player === activePlayer && player.currentMediaItem === item) {
+                lyriconBridge.publishLyrics(player, playbackLyricsSettings, document)
+            }
         }
     }
 
@@ -913,6 +1154,7 @@ class PlaybackService : MediaSessionService() {
             setTransitionGain(incomingGain)
         }
         activePlayer = incoming
+        syncCloudLyrics(incoming)
         setSessionPlaybackPlayer(incoming)
         setFloatOutputActive(deckFloatOutputs[incoming] == true)
         updateAudioEffectSession(incoming.audioSessionId)
@@ -1027,8 +1269,11 @@ class PlaybackService : MediaSessionService() {
             // A controller command issued while the disk read was running wins over restoration.
             val savedSnapshot = withContext(Dispatchers.IO) { snapshotStore.loadUnvalidated() }
             val hiddenTrackUris = settingsRepository.loadPlaybackHiddenTrackUris()
+            val localQueueUris = savedSnapshot?.queue.orEmpty()
+                .mapNotNull { item -> item.contentUri.takeIf { netEaseId(it) == null } }
+                .toSet()
             val snapshot = savedSnapshot?.withoutContentUris(
-                hiddenTrackUris + hiddenQueueContentUris + deferredRemovedContentUris,
+                hiddenTrackUris + hiddenQueueContentUris + deferredRemovedContentUris + localQueueUris,
             )
             if (isClosing) return@launch
             if (snapshotRestoreCancelledByQueueCommand || !player.isAwaitingSnapshotRestore(startupSnapshot)) {
@@ -1339,6 +1584,7 @@ class PlaybackService : MediaSessionService() {
     private fun closeApplication() {
         if (isClosing) return
         isClosing = true
+        neteaseScrobble.flushOnStop()
         flushListening()
         Process.killProcess(Process.myPid())
     }
@@ -1370,6 +1616,7 @@ class PlaybackService : MediaSessionService() {
             }
             if (player.shouldPersistCurrentSnapshot()) persistSnapshotBlocking(player)
         }
+        neteaseScrobble.flushOnStop()
         flushListening()
         Process.killProcess(Process.myPid())
     }
@@ -1403,7 +1650,7 @@ class PlaybackService : MediaSessionService() {
 
     private companion object {
         const val ACTION_CYCLE_PLAYBACK_MODE =
-            "com.melox.player.action.CYCLE_PLAYBACK_MODE"
+            "$APPLICATION_ID.action.CYCLE_PLAYBACK_MODE"
         const val SNAPSHOT_DEBOUNCE_MS = 350L
         const val SNAPSHOT_INTERVAL_MS = 5_000L
     }

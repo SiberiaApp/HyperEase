@@ -127,20 +127,9 @@ internal fun WelcomeScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(R.drawable.ic_launcher_monochrome),
+                    painter = painterResource(R.drawable.ic_hyperease),
                     contentDescription = null,
-                    modifier = Modifier.requiredSize(200.dp).then(
-                        capture?.let {
-                            Modifier.textureBlur(
-                                backdrop = it,
-                                shape = RoundedCornerShape(24.dp),
-                                blurRadius = 200f,
-                                noiseCoefficient = BlurDefaults.NoiseCoefficient,
-                                colors = BlurColors(blendColors = titleBlend),
-                                contentBlendMode = BlendMode.DstIn,
-                            )
-                        } ?: Modifier,
-                    ),
+                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(22)),
                 )
             }
             Box(Modifier.weight(40f).fillMaxWidth()) {

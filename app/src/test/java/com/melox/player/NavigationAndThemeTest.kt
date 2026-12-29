@@ -57,7 +57,12 @@ import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 class NavigationAndThemeTest {
     @Test
     fun bottomBarOrderLoadsExistingDefaultsAndRestoresReorderedPageIdentities() {
-        assertEquals(BottomBarTab.entries, parseBottomBarOrder(null))
+        // The generic legacy parser intentionally keeps the original eight general tabs.
+        val legacyTabs = listOf(
+            BottomBarTab.HOME, BottomBarTab.SONGS, BottomBarTab.LIBRARY, BottomBarTab.SETTINGS,
+            BottomBarTab.PLAYLISTS, BottomBarTab.ALBUMS, BottomBarTab.ARTISTS, BottomBarTab.FOLDERS,
+        )
+        assertEquals(legacyTabs, parseBottomBarOrder(null))
 
         val reordered = parseBottomBarOrder("PLAYLISTS,ALBUMS,ARTISTS,HOME,SETTINGS,FOLDERS,LIBRARY,SONGS")
         assertEquals(listOf(BottomBarTab.PLAYLISTS, BottomBarTab.ALBUMS, BottomBarTab.ARTISTS, BottomBarTab.HOME),
@@ -73,7 +78,7 @@ class NavigationAndThemeTest {
         assertEquals(BottomBarTab.PLAYLISTS, resolveDefaultHomePage("SETTINGS", settingsOnly))
         val repaired = parseBottomBarOrder("RETIRED,SONGS,SONGS")
         assertEquals(listOf(BottomBarTab.SONGS, BottomBarTab.HOME, BottomBarTab.LIBRARY, BottomBarTab.SETTINGS), repaired.take(4))
-        assertEquals(BottomBarTab.entries.size, repaired.size)
+        assertEquals(legacyTabs.size, repaired.size)
     }
 
     @Test
@@ -385,10 +390,11 @@ class NavigationAndThemeTest {
         assertTrue(settings.showLyricsRomanization)
         assertEquals(com.melox.player.model.LyricsTranslationLanguage.AUTO, settings.lyricsTranslationLanguage)
         assertTrue(settings.showMiniPlayerLyrics)
-        assertFalse(settings.showArtworkLyrics)
+        assertTrue(settings.showArtworkLyrics)
+        assertEquals(14, settings.artworkLyricTextSizeSp)
         assertEquals(LyricsSourcePriority.EMBEDDED, settings.lyricsSourcePriority)
         assertEquals(
-            LyricsFormatPriority.LRC,
+            LyricsFormatPriority.TTML,
             settings.lyricsFormatPriority,
         )
         assertEquals(true, settings.blurEnabled)

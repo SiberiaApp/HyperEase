@@ -27,6 +27,7 @@ import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 @Composable
 internal fun TopAppBar(
     title: String,
+    largeTitle: String = title,
     modifier: Modifier = Modifier,
     color: Color = MiuixTheme.colorScheme.surface,
     titleColor: Color = MiuixTheme.colorScheme.onSurface,
@@ -68,6 +69,7 @@ internal fun TopAppBar(
             }
         GlassTopAppBar(
             title = title,
+            largeTitle = largeTitle,
             modifier = modifier,
             subtitle = subtitle,
             expandable = expandable,

@@ -67,7 +67,7 @@ internal class BackupStorage(context: Context) {
 
     fun save(archive: File, location: BackupLocation) {
         val timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("uuuuMMdd-HHmmss", Locale.ROOT))
-        val name = "Melox-backup-$timestamp-${UUID.randomUUID().toString().take(8)}.zip"
+        val name = "HyperEase-backup-$timestamp-${UUID.randomUUID().toString().take(8)}.zip"
         val tree = location.tree
         if (tree != null) {
             try {
@@ -89,7 +89,7 @@ internal class BackupStorage(context: Context) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, name)
                 put(MediaStore.Downloads.MIME_TYPE, BACKUP_MIME_TYPE)
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Melox/")
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/HyperEase/")
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val downloads = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -107,7 +107,7 @@ internal class BackupStorage(context: Context) {
             }
         } else {
             @Suppress("DEPRECATION")
-            val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).resolve("Melox")
+            val folder = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).resolve("HyperEase")
             if (!folder.isDirectory && !folder.mkdirs()) throw IOException("Could not create the backup folder")
             val target = AtomicFile(folder.resolve(name))
             val output = target.startWrite()
@@ -130,7 +130,7 @@ internal class BackupStorage(context: Context) {
 internal data class BackupLocation(val tree: Uri?, val name: String?) {
     fun pickerStart(includeCustom: Boolean = true): Uri = tree?.takeIf { includeCustom }?.let(::document) ?: DocumentsContract.buildDocumentUri(
         "com.android.externalstorage.documents",
-        "primary:${Environment.DIRECTORY_DOWNLOADS}/Melox",
+        "primary:${Environment.DIRECTORY_DOWNLOADS}/HyperEase",
     )
 
     companion object {

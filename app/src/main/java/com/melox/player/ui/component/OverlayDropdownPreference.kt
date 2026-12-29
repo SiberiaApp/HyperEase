@@ -28,6 +28,7 @@ internal fun OverlayDropdownPreference(
     enabled: Boolean = true,
     showValue: Boolean = true,
     onExpandedChange: ((Boolean) -> Unit)? = null,
+    itemSummaries: List<String?> = emptyList(),
     onSelectedIndexChange: ((Int) -> Unit)? = null,
 ) {
     GlassDropdownPreference(
@@ -37,7 +38,8 @@ internal fun OverlayDropdownPreference(
         startAction = startAction, bottomAction = bottomAction, insideMargin = insideMargin,
         onExpandedChange = onExpandedChange,
         sizing = GlassPopupSizing(maxHeight = maxHeight ?: GlassPopupDefaults.MaxHeight),
-        items = items, selectedIndex = selectedIndex, onSelectedIndexChange = { onSelectedIndexChange?.invoke(it) },
+        items = items, selectedIndex = selectedIndex, itemSummaries = itemSummaries,
+        onSelectedIndexChange = { onSelectedIndexChange?.invoke(it) },
     )
 }
 

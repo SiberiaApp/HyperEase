@@ -644,6 +644,23 @@ internal fun HomeSectionTitle(
     topPadding: Dp = 2.dp,
     endPadding: Dp = 16.dp,
 ) {
+    HomeSectionTitle(
+        text = stringResource(stringRes),
+        modifier = modifier,
+        onClick = onClick,
+        topPadding = topPadding,
+        endPadding = endPadding,
+    )
+}
+
+@Composable
+internal fun HomeSectionTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    topPadding: Dp = 2.dp,
+    endPadding: Dp = 16.dp,
+) {
     val interactionSource = remember { MutableInteractionSource() }
     Row(
         modifier = modifier
@@ -663,14 +680,14 @@ internal fun HomeSectionTitle(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(stringRes),
+            text = text,
             modifier = Modifier.weight(1f),
             style = MiuixTheme.textStyles.title4,
             fontWeight = FontWeight.Medium,
         )
         if (onClick != null) {
             PreferenceArrow(
-                contentDescription = stringResource(stringRes),
+                contentDescription = text,
                 tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
             )
         }
@@ -692,6 +709,23 @@ private fun HomeRecommendationCard(
         fileSizeBytes = track.fileSizeBytes,
         targetSizePx = HOME_RECOMMENDATION_ARTWORK_SIZE_PX,
     ) else rememberPlaceholderArtworkBitmap(artworkSize)
+    HomeRecommendationCard(track, artwork, hasArtwork, artworkSize, blurEnabled, onClick, modifier)
+}
+
+/** Keep the reflection, typography and press effect identical for local and streamed covers. */
+@Composable
+internal fun HomeRecommendationCard(
+    track: MusicTrack,
+    artwork: Bitmap?,
+    hasArtwork: Boolean,
+    artworkSize: Dp,
+    blurEnabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    overline: String? = null,
+    headline: String? = null,
+    subheadline: String? = null,
+) {
     val placeholderPalette = currentPlaceholderArtworkPalette()
     val useProgressiveBlur = blurEnabled && isRuntimeShaderSupported()
     val blurredArtwork = rememberHomeRecommendationReflection(
@@ -765,6 +799,9 @@ private fun HomeRecommendationCard(
             }
             HomeRecommendationMetadata(
                 track = track,
+                overline = overline,
+                headline = headline,
+                subheadline = subheadline,
                 modifier = Modifier.align(Alignment.BottomStart),
             )
         }
@@ -775,6 +812,9 @@ private fun HomeRecommendationCard(
 private fun HomeRecommendationMetadata(
     track: MusicTrack,
     modifier: Modifier = Modifier,
+    overline: String? = null,
+    headline: String? = null,
+    subheadline: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -786,21 +826,36 @@ private fun HomeRecommendationMetadata(
             ),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        overline?.takeIf(String::isNotBlank)?.let { label ->
+            Text(
+                text = label,
+                style = MiuixTheme.textStyles.footnote1,
+                color = Color.White.copy(alpha = 0.45f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val heroStyle = overline != null
         Text(
-            text = track.title ?: stringResource(R.string.music_unknown_title),
-            style = MiuixTheme.textStyles.body1,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-            maxLines = 1,
+            text = headline?.takeIf(String::isNotBlank)
+                ?: track.title ?: stringResource(R.string.music_unknown_title),
+            style = if (heroStyle) MiuixTheme.textStyles.body2 else MiuixTheme.textStyles.body1,
+            fontWeight = if (heroStyle) FontWeight.Normal else FontWeight.Bold,
+            color = Color.White.copy(alpha = if (heroStyle) 0.86f else 1f),
+            maxLines = if (heroStyle) 2 else 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            text = track.artist ?: stringResource(R.string.music_unknown_artist),
-            style = MiuixTheme.textStyles.footnote1,
-            color = Color.White.copy(alpha = 0.68f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val supporting = subheadline?.takeIf(String::isNotBlank)
+            ?: if (!heroStyle) track.artist else null
+        supporting?.let { artist ->
+            Text(
+                text = artist,
+                style = MiuixTheme.textStyles.footnote1,
+                color = Color.White.copy(alpha = if (heroStyle) 0.55f else 0.68f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 

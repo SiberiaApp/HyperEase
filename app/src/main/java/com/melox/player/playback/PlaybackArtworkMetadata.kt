@@ -7,9 +7,12 @@ import android.graphics.BitmapFactory
 import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import com.melox.player.BuildConfig.APPLICATION_ID
 import com.melox.player.data.library.coverPicturePriority
 import com.melox.player.data.library.readEmbeddedArtwork
 import com.melox.player.data.library.renderPlaceholderArtwork
+import com.melox.player.data.netease.NetEaseArtworkRegistry
+import com.melox.player.data.netease.loadRemoteArtworkBitmap
 import com.melox.player.model.PlaybackQueueItem
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -17,7 +20,7 @@ import kotlin.math.roundToInt
 
 private const val LOCK_SCREEN_ARTWORK_SIZE_PX = 512
 private const val LOCK_SCREEN_ARTWORK_JPEG_QUALITY = 90
-private const val EXTRA_ARTWORK_PLACEHOLDER_DARK = "com.melox.player.ARTWORK_PLACEHOLDER_DARK"
+private const val EXTRA_ARTWORK_PLACEHOLDER_DARK = "$APPLICATION_ID.ARTWORK_PLACEHOLDER_DARK"
 
 internal data class PlaybackArtworkKey(
     val contentUri: String,
@@ -62,8 +65,13 @@ internal fun needsPlaybackArtwork(
     hasCoverArtwork: Boolean,
 ): Boolean = placeholderDark?.let { it != currentDark } ?: !hasCoverArtwork
 
-internal fun Context.loadPlaybackArtworkData(contentUri: String): ByteArray? =
-    readEmbeddedArtwork(this, contentUri, decode = ::decodePlaybackArtwork)?.toArtworkData()
+internal fun Context.loadPlaybackArtworkData(contentUri: String): ByteArray? {
+    val remoteCoverUrl = NetEaseArtworkRegistry.coverUrlFor(contentUri)
+    if (remoteCoverUrl != null) {
+        return loadRemoteArtworkBitmap(remoteCoverUrl, LOCK_SCREEN_ARTWORK_SIZE_PX)?.toArtworkData()
+    }
+    return readEmbeddedArtwork(this, contentUri, decode = ::decodePlaybackArtwork)?.toArtworkData()
+}
 
 internal fun Context.loadPlaybackPlaceholderData(dark: Boolean): ByteArray? {
     val configuration = Configuration(resources.configuration)

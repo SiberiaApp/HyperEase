@@ -89,14 +89,19 @@ internal fun publishLibraryBottomSearchAction(
     contentDescription: String = stringResource(R.string.music_search_hint),
     bottomActionActive: Boolean = true,
     onClick: () -> Unit,
-): Boolean = publishBottomSearchAction(
-    active = bottomActionActive,
-    expanded = visible || LocalGlassSearchPage.current?.transitionActive == true,
-    searchOpen = visible,
-    label = contentDescription,
-    enabled = true,
-    onClick = onClick,
-)
+): Boolean {
+    // The bottom search slot is reserved for the global NetEase search entry.
+    // Keep registering the page action for overlay/back chrome state, but let pages keep their top search button.
+    publishBottomSearchAction(
+        active = bottomActionActive,
+        expanded = visible || LocalGlassSearchPage.current?.transitionActive == true,
+        searchOpen = visible,
+        label = contentDescription,
+        enabled = true,
+        onClick = onClick,
+    )
+    return false
+}
 
 @Composable
 internal fun LibrarySearchButton(

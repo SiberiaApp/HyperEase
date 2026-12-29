@@ -1,9 +1,9 @@
 
 <div align="center">
 
-<img src="assets/Melox-icon.png" alt="Melox 应用图标" width="96"><br>
+<img src="assets/HyperEase-icon.png" alt="HyperEase 应用图标" width="96"><br>
 
-# [Melox](https://github.com/Inefy-03/Melox)
+# HyperEase
 
 #### 一个基于  <a href="https://github.com/compose-miuix-ui/miuix">Miuix</a> 的 Android 本地音乐播放器</strong>
 
@@ -21,7 +21,7 @@ Language: **中文** | [English](./README.en.md) | [日本語](./README.ja.md)
 
 ## 项目简介
 
-Melox 是一款基于 Jetpack Compose、Miuix 和 AndroidX Media3 构建的 Android 本地音乐播放器，部分界面精仿HyperOS系统应用。
+HyperEase 基于 [Melox](https://github.com/Inefy-03/Melox)，保留原有的 Miuix 页面和播放器，接入网易云音乐。应用包名为 `com.hyperease.player`，可与原版及旧网易云分支并存。详见 [移植记录](./NETEASE_PORT.md)。
 
 ## 软件界面预览
 
@@ -91,7 +91,7 @@ Melox 是一款基于 Jetpack Compose、Miuix 和 AndroidX Media3 构建的 Andr
 
 ## 下载与安装
 
-- 下载地址：[Releases](https://github.com/Inefy-03/Melox/releases) ｜ [Telegram](https://t.me/MeloxPlayer)
+- Melox 上游下载地址：[Releases](https://github.com/Inefy-03/Melox/releases) ｜ [Telegram](https://t.me/MeloxPlayer)
 
 ## 致谢
 

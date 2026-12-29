@@ -77,6 +77,26 @@ fun PlaylistGridItem(
     modifier: Modifier = Modifier,
     showEmptyArtworkIcon: Boolean = true,
 ) {
+    PlaylistGridItem(playlist.name, playlist.entries.size, onClick, modifier) {
+        PlaylistArtwork(
+            playlist = playlist,
+            showEmptyArtworkIcon = showEmptyArtworkIcon,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+internal fun PlaylistGridItem(
+    name: String,
+    trackCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    titleLines: Int = 1,
+    subtitle: String? = null,
+    showSubtitle: Boolean = true,
+    artwork: @Composable () -> Unit,
+) {
     Card(
         modifier = modifier.fillMaxWidth(),
         cornerRadius = 20.dp,
@@ -89,32 +109,28 @@ fun PlaylistGridItem(
             insideMargin = androidx.compose.foundation.layout.PaddingValues(8.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                PlaylistArtwork(
-                    playlist = playlist,
-                    showEmptyArtworkIcon = showEmptyArtworkIcon,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                artwork()
                 Text(
-                    text = playlist.name,
+                    text = name,
                     modifier = Modifier.padding(start = 6.dp, top = 12.dp),
                     style = MiuixTheme.textStyles.body2,
                     fontWeight = FontWeight.Medium,
                     color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 1,
+                    minLines = titleLines,
+                    maxLines = titleLines,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.short_song_count,
-                        playlist.entries.size,
-                        playlist.entries.size,
-                    ),
-                    modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 6.dp),
-                    style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
-                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (showSubtitle) {
+                    Text(
+                        text = subtitle?.takeIf(String::isNotBlank)
+                            ?: pluralStringResource(R.plurals.short_song_count, trackCount, trackCount),
+                        modifier = Modifier.padding(start = 6.dp, top = 2.dp, bottom = 6.dp),
+                        style = MiuixTheme.textStyles.footnote1.copy(fontSize = 12.sp),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

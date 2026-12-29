@@ -32,8 +32,6 @@ import com.melox.player.R
 import com.melox.player.model.AppSettings
 import com.melox.player.model.ArtworkLyricTextSizeRange
 import com.melox.player.model.DesktopLyricsDisplay
-import com.melox.player.model.LyricsFormatPriority
-import com.melox.player.model.LyricsSourcePriority
 import com.melox.player.ui.component.PageCard as Card
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -50,8 +48,6 @@ internal fun LyricsSettingsScreen(
     listState: LazyListState,
     scrollBehavior: ScrollBehavior,
     onBack: () -> Unit,
-    onLyricsSourcePriorityChange: (LyricsSourcePriority) -> Unit,
-    onLyricsFormatPriorityChange: (LyricsFormatPriority) -> Unit,
     onOpenLyricsInterface: () -> Unit,
     onShowMiniPlayerLyricsChange: (Boolean) -> Unit,
     onShowArtworkLyricsChange: (Boolean) -> Unit,
@@ -63,12 +59,6 @@ internal fun LyricsSettingsScreen(
     onHideDesktopLyricsWithoutLyricsChange: (Boolean) -> Unit,
     onDesktopLyricsLockedChange: (Boolean) -> Unit,
 ) {
-    var sourcePriority by remember(settings.lyricsSourcePriority) {
-        mutableStateOf(settings.lyricsSourcePriority)
-    }
-    var formatPriority by remember(settings.lyricsFormatPriority) {
-        mutableStateOf(settings.lyricsFormatPriority)
-    }
     var showMiniPlayerLyrics by remember(settings.showMiniPlayerLyrics) {
         mutableStateOf(settings.showMiniPlayerLyrics)
     }
@@ -95,59 +85,6 @@ internal fun LyricsSettingsScreen(
         scrollBehavior = scrollBehavior,
         onBack = onBack,
     ) {
-        item(key = "lyrics_priorities_title") {
-            SmallTitle(text = stringResource(R.string.lyrics_priority_section))
-        }
-        item(key = "lyrics_priorities") {
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            ) {
-                OverlayDropdownPreference(
-                    items = listOf(
-                        stringResource(R.string.lyrics_source_embedded),
-                        stringResource(R.string.lyrics_source_external),
-                    ),
-                    selectedIndex = when (sourcePriority) {
-                        LyricsSourcePriority.EMBEDDED -> 0
-                        LyricsSourcePriority.SIDECAR -> 1
-                    },
-                    title = stringResource(R.string.lyrics_source_priority),
-                    onSelectedIndexChange = { index ->
-                        val priority = if (index == 0) {
-                            LyricsSourcePriority.EMBEDDED
-                        } else {
-                            LyricsSourcePriority.SIDECAR
-                        }
-                        if (priority != sourcePriority) {
-                            sourcePriority = priority
-                            onLyricsSourcePriorityChange(priority)
-                        }
-                    },
-                )
-                OverlayDropdownPreference(
-                    items = listOf(
-                        stringResource(R.string.lyrics_format_lrc),
-                        stringResource(R.string.lyrics_format_ttml),
-                    ),
-                    selectedIndex = when (formatPriority) {
-                        LyricsFormatPriority.LRC -> 0
-                        LyricsFormatPriority.TTML -> 1
-                    },
-                    title = stringResource(R.string.lyrics_format_priority),
-                    onSelectedIndexChange = { index ->
-                        val priority = if (index == 0) {
-                            LyricsFormatPriority.LRC
-                        } else {
-                            LyricsFormatPriority.TTML
-                        }
-                        if (priority != formatPriority) {
-                            formatPriority = priority
-                            onLyricsFormatPriorityChange(priority)
-                        }
-                    },
-                )
-            }
-        }
         item(key = "lyrics_display_title") {
             SmallTitle(
                 text = stringResource(R.string.lyrics_display_section),

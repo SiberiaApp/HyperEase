@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -94,6 +95,7 @@ fun MusicTrackRow(
     modifier: Modifier = Modifier,
     descriptionMode: MusicTrackDescriptionMode = MusicTrackDescriptionMode.ArtistAndAlbum,
     artworkOverlayText: String? = null,
+    artworkContent: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
     descriptionOverride: String? = null,
     moreActionEnabled: Boolean = true,
@@ -101,6 +103,7 @@ fun MusicTrackRow(
     selected: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     trailingText: String? = null,
+    titleStyle: TextStyle? = null,
     contentPadding: PaddingValues = PaddingValues(
         start = 16.dp,
         top = 8.dp,
@@ -145,11 +148,13 @@ fun MusicTrackRow(
                 isCurrent = isCurrent,
                 descriptionMode = descriptionMode,
                 artworkOverlayText = artworkOverlayText,
+                artworkContent = artworkContent,
                 enabled = enabled,
                 descriptionOverride = descriptionOverride,
                 showArtwork = LocalSongListArtworkVisible.current,
                 allowRectangularArtwork = LocalAllowRectangularSongListArtwork.current,
                 titleOverride = title,
+                titleStyle = titleStyle,
             )
         }
 
@@ -269,8 +274,10 @@ private fun RowScope.MusicTrackLeadingContent(
     showArtwork: Boolean = true,
     allowRectangularArtwork: Boolean = false,
     titleOverride: String? = null,
+    titleStyle: TextStyle? = null,
 ) {
     val title = titleOverride ?: track.title ?: stringResource(R.string.music_unknown_title)
+    val resolvedTitleStyle = titleStyle ?: MiuixTheme.textStyles.headline2
     val artist = remember(track.artist) { displayArtistName(track.artist) }
         ?: stringResource(R.string.music_unknown_artist)
     val description = descriptionOverride ?: when (descriptionMode) {
@@ -367,7 +374,7 @@ private fun RowScope.MusicTrackLeadingContent(
     ) {
         Text(
             text = title,
-            style = MiuixTheme.textStyles.headline2,
+            style = resolvedTitleStyle,
             fontWeight = FontWeight.Medium,
             color = if (isCurrent) {
                 MiuixTheme.colorScheme.primary

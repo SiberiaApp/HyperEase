@@ -14,10 +14,16 @@ import kotlinx.serialization.Serializable
 import top.yukonga.miuix.kmp.nav.core.NavBackStack
 import top.yukonga.miuix.kmp.nav.core.NavKey
 
+internal val AppRoute.isNetEasePushedContent: Boolean
+    get() = this == AppRoute.NETEASE_DETAIL ||
+        this == AppRoute.NETEASE_SEARCH ||
+        this == AppRoute.NETEASE_SEARCH_RESULT
+
 internal fun rootPagerUserScrollEnabled(
     selectedTab: BottomBarTab,
     homeRecommendationGestureActive: Boolean,
-): Boolean = selectedTab != BottomBarTab.HOME || !homeRecommendationGestureActive
+): Boolean = (selectedTab != BottomBarTab.HOME && selectedTab != BottomBarTab.EXPLORE) ||
+    !homeRecommendationGestureActive
 
 internal fun shouldTriggerTabSwitchHaptic(
     enabled: Boolean,
@@ -40,10 +46,8 @@ internal enum class AppRoute {
     MAIN_BACKGROUND,
     LYRICS_SETTINGS,
     LYRICS_INTERFACE,
-    CONTENT_SETTINGS,
     SETTINGS_HOME,
     ABOUT,
-    BACKUP,
     ALBUM_DETAIL,
     ARTIST_DETAIL,
     FOLDER_DETAIL,
@@ -56,6 +60,14 @@ internal enum class AppRoute {
     BLOCKED_FOLDERS,
     HIDDEN_SONGS,
     SPONSOR,
+    NETEASE_DETAIL,
+    NETEASE_SEARCH,
+    NETEASE_SEARCH_RESULT,
+    MY_LOGIN,
+    MY_ACCOUNT,
+    MY_PLAYLISTS,
+    MY_ALBUMS,
+    NETEASE_LISTENING_RANKING,
 }
 
 @Serializable
@@ -68,8 +80,15 @@ internal data class AppNavDestination(
 // Keep miuix-nav identity tied to the stack slot so a return can swap the displayed
 // detail object without changing a pop into a forward replacement transition.
 internal fun AppNavDestination.entryContentKey(): String =
-    if (route == AppRoute.INTERNAL_STORAGE) "melox:${route.name}:$depth:$contentKey"
-    else "melox:${route.name}:$depth"
+    if (
+        route == AppRoute.INTERNAL_STORAGE ||
+        route == AppRoute.NETEASE_DETAIL ||
+        route == AppRoute.NETEASE_SEARCH_RESULT
+    ) {
+        "melox:${route.name}:$depth:$contentKey"
+    } else {
+        "melox:${route.name}:$depth"
+    }
 
 internal fun List<AppNavDestination>.missingLibraryDetailCount(
     albums: List<AlbumGroup>,

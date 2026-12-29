@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -277,7 +278,7 @@ private fun AboutContent(
                                     )
                                 },
                                 onClick = {
-                                    uriHandler.openUri(TELEGRAM_URL)
+                                    uriHandler.openUri(QQ_GROUP_URL)
                                 },
                             )
                             ArrowPreference(
@@ -292,8 +293,8 @@ private fun AboutContent(
     }
 }
 
-private const val PROJECT_URL = "https://github.com/Inefy-03/Melox"
-private const val TELEGRAM_URL = "https://t.me/MeloxPlayerUpdate"
+private const val PROJECT_URL = "https://github.com/SiberiaApp/HyperEase"
+private const val QQ_GROUP_URL = "https://qm.qq.com/q/ifPTF2sRkQ"
 
 @Composable
 private fun AboutHeader(
@@ -327,15 +328,9 @@ private fun AboutHeader(
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                painter = painterResource(R.drawable.ic_launcher_monochrome),
+                painter = painterResource(R.drawable.ic_hyperease),
                 contentDescription = stringResource(R.string.app_name),
-                modifier = Modifier.requiredSize(200.dp)
-                    .aboutHeaderBlur(
-                        backdrop = backdrop,
-                        cornerRadius = 24.dp,
-                        blurRadius = 200f,
-                        logoBlend = logoBlend,
-                    ),
+                modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(22)),
             )
         }
 

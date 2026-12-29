@@ -136,7 +136,7 @@ enum class DesktopLyricsDisplay {
 }
 
 internal val ArtworkLyricTextSizeRange = 12..24
-internal const val DEFAULT_ARTWORK_LYRIC_TEXT_SIZE_SP = 16
+internal const val DEFAULT_ARTWORK_LYRIC_TEXT_SIZE_SP = 14
 
 enum class LyricAnimationMode {
     CURRENT_LINE,
@@ -210,6 +210,9 @@ internal const val DEFAULT_REPLAY_GAIN_ENABLED = true
 
 enum class BottomBarTab {
     HOME,
+    FAVORITES,
+    MY,
+    HEARTBEAT,
     SONGS,
     LIBRARY,
     SETTINGS,
@@ -217,14 +220,37 @@ enum class BottomBarTab {
     ALBUMS,
     ARTISTS,
     FOLDERS,
+    EXPLORE,
 }
+
+internal val netEaseRootTabs = listOf(BottomBarTab.HOME, BottomBarTab.EXPLORE, BottomBarTab.MY)
+
+internal fun resolveNetEaseRoot(storedName: String?): BottomBarTab = when (storedName) {
+    BottomBarTab.MY.name, BottomBarTab.FAVORITES.name -> BottomBarTab.MY
+    BottomBarTab.EXPLORE.name, BottomBarTab.HEARTBEAT.name -> BottomBarTab.EXPLORE
+    else -> BottomBarTab.HOME
+}
+
+internal fun resolveNetEaseDefaultHomePage(storedName: String?): BottomBarTab =
+    resolveNetEaseRoot(storedName)
 
 internal const val VISIBLE_BOTTOM_BAR_TABS = 4
 internal const val MIN_BOTTOM_BAR_TABS = 2
 internal const val MAX_BOTTOM_BAR_TABS = 5
 
+private val legacyBottomBarTabs = listOf(
+    BottomBarTab.HOME,
+    BottomBarTab.SONGS,
+    BottomBarTab.LIBRARY,
+    BottomBarTab.SETTINGS,
+    BottomBarTab.PLAYLISTS,
+    BottomBarTab.ALBUMS,
+    BottomBarTab.ARTISTS,
+    BottomBarTab.FOLDERS,
+)
+
 internal fun normalizeBottomBarOrder(tabs: List<BottomBarTab>, count: Int = VISIBLE_BOTTOM_BAR_TABS): List<BottomBarTab> =
-    (tabs + BottomBarTab.entries).distinct()
+    (tabs.filterNot { it == BottomBarTab.EXPLORE } + legacyBottomBarTabs).distinct()
 
 internal fun parseBottomBarOrder(stored: String?, count: Int = VISIBLE_BOTTOM_BAR_TABS): List<BottomBarTab> = normalizeBottomBarOrder(
     stored?.split(',').orEmpty().mapNotNull { name -> BottomBarTab.entries.firstOrNull { it.name == name } },
@@ -292,20 +318,20 @@ data class AppSettings(
     val terminateOnTaskRemoved: Boolean = false,
     val showNotificationPlaybackModeButton: Boolean = true,
     val showNotificationCloseButton: Boolean = true,
-    val lyricFontScale: Float = 1f,
-    val lyricFontWeight: Int = 400,
+    val lyricFontScale: Float = 1.25f,
+    val lyricFontWeight: Int = 500,
     val lyricAnimationMode: LyricAnimationMode = LyricAnimationMode.CURRENT_LINE,
-    val lyricBlurEnabled: Boolean = false,
+    val lyricBlurEnabled: Boolean = true,
     val lyricAdvanceEnabled: Boolean = false,
     val centerLyrics: Boolean = false,
-    val leftAlignPlayerTitle: Boolean = false,
+    val leftAlignPlayerTitle: Boolean = true,
     val hideControlsOnLyrics: Boolean = false,
     val showLyricsTranslation: Boolean = true,
     val autoLyricsReading: Boolean = true,
     val showLyricsRomanization: Boolean = true,
     val lyricsTranslationLanguage: LyricsTranslationLanguage = LyricsTranslationLanguage.AUTO,
     val showMiniPlayerLyrics: Boolean = true,
-    val showArtworkLyrics: Boolean = false,
+    val showArtworkLyrics: Boolean = true,
     val artworkLyricTextSizeSp: Int = DEFAULT_ARTWORK_LYRIC_TEXT_SIZE_SP,
     val showNotificationLyrics: Boolean = false,
     val showDesktopLyrics: Boolean = false,
@@ -329,8 +355,8 @@ data class AppSettings(
         LyricsFormatPriority.LRC,
     val blurEnabled: Boolean = true,
     val smallPlayerBar: Boolean = false,
-    val bottomBarOrder: List<BottomBarTab> = BottomBarTab.entries,
-    val bottomBarItemCount: Int = VISIBLE_BOTTOM_BAR_TABS,
+    val bottomBarOrder: List<BottomBarTab> = netEaseRootTabs,
+    val bottomBarItemCount: Int = netEaseRootTabs.size,
     val settingsEntryPage: BottomBarTab? = null,
     val immersiveMode: Boolean = false,
     val hideStatusBar: Boolean = false,

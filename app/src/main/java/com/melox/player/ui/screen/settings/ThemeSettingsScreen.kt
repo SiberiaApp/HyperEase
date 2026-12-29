@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.melox.player.R
 import com.melox.player.model.AppSettings
-import com.melox.player.model.BottomBarStyle
 import com.melox.player.model.DynamicColorSource
 import com.melox.player.model.NavigationTransitionStyle
 import com.melox.player.model.ThemeMode
@@ -40,8 +39,6 @@ import com.melox.player.ui.component.PageScaffold
 import com.melox.player.ui.component.PageCard as Card
 import com.melox.player.ui.component.Icon
 import com.melox.player.ui.component.IconButton
-import top.yukonga.miuix.kmp.basic.DropdownEntry
-import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import com.melox.player.ui.component.navigationBackIcon
@@ -66,17 +63,12 @@ fun ThemeSettingsScreen(
     onDynamicColorSourceChange: (DynamicColorSource) -> Unit,
     onOpenPlaybackStyle: () -> Unit,
     onKeepPlayerScreenOnChange: (Boolean) -> Unit,
-    onShowSongListArtworkChange: (Boolean) -> Unit,
-    onAllowRectangularSongListArtworkChange: (Boolean) -> Unit,
-    onShowSongListFileNameChange: (Boolean) -> Unit,
-    onShowSongListDurationChange: (Boolean) -> Unit,
     onPredictiveBackChange: (Boolean) -> Unit,
     onNavigationTransitionStyleChange: (NavigationTransitionStyle) -> Unit,
     onHapticFeedbackEnabledChange: (Boolean) -> Unit,
     onOpenMainBackground: () -> Unit,
     liquidGlassSupported: Boolean,
     onBlurChange: (Boolean) -> Unit,
-    onBottomBarStyleChange: (BottomBarStyle) -> Unit,
     onSmallPlayerBarChange: (Boolean) -> Unit,
 ) {
     val size = adaptiveWindowSize()
@@ -95,18 +87,6 @@ fun ThemeSettingsScreen(
     }
     var dynamicColorSource by remember(settings.dynamicColorSource) {
         mutableStateOf(settings.dynamicColorSource)
-    }
-    var songListArtworkChecked by remember(settings.showSongListArtwork) {
-        mutableStateOf(settings.showSongListArtwork)
-    }
-    var allowRectangularSongListArtwork by remember(settings.allowRectangularSongListArtwork) {
-        mutableStateOf(settings.allowRectangularSongListArtwork)
-    }
-    var songListFileNameChecked by remember(settings.showSongListFileName) {
-        mutableStateOf(settings.showSongListFileName)
-    }
-    var songListDurationChecked by remember(settings.showSongListDuration) {
-        mutableStateOf(settings.showSongListDuration)
     }
     var predictiveBackChecked by remember(settings.predictiveBackEnabled) {
         mutableStateOf(settings.predictiveBackEnabled)
@@ -203,26 +183,6 @@ fun ThemeSettingsScreen(
                                 onBlurChange(checked)
                             },
                         )
-                        val styles = listOf(
-                            BottomBarStyle.GLASS, BottomBarStyle.NORMAL, BottomBarStyle.LIQUID_GLASS,
-                        )
-                        val labels = listOf(
-                            stringResource(R.string.settings_bottom_bar_glass),
-                            stringResource(R.string.settings_bottom_bar_original),
-                            stringResource(R.string.settings_bottom_bar_ios_like),
-                        )
-                        OverlayDropdownPreference(
-                            title = stringResource(R.string.settings_bottom_bar_style_title),
-                            summary = if (!liquidGlassSupported) stringResource(R.string.settings_glass_styles_unsupported) else null,
-                            entry = DropdownEntry(items = styles.mapIndexed { index, style ->
-                                DropdownItem(
-                                    text = labels[index],
-                                    selected = settings.bottomBarStyle == style,
-                                    enabled = liquidGlassSupported || style != BottomBarStyle.LIQUID_GLASS,
-                                    onClick = { onBottomBarStyleChange(style) },
-                                )
-                            }),
-                        )
                         AnimatedVisibility(
                             visible = settings.bottomBarStyle.supportsSmallPlayerBar && !landscape,
                             enter = fadeIn(tween(200)) + expandVertically(tween(250)),
@@ -313,51 +273,6 @@ fun ThemeSettingsScreen(
                             title = stringResource(R.string.settings_keep_player_screen_on),
                             checked = settings.keepPlayerScreenOn,
                             onCheckedChange = onKeepPlayerScreenOnChange,
-                        )
-                    }
-                }
-                item {
-                    SmallTitle(text = stringResource(R.string.settings_section_song_list))
-                }
-                item {
-                    ThemeCard {
-                        SwitchPreference(
-                            title = stringResource(R.string.settings_song_list_artwork_title),
-                            checked = songListArtworkChecked,
-                            onCheckedChange = { checked ->
-                                songListArtworkChecked = checked
-                                onShowSongListArtworkChange(checked)
-                            },
-                        )
-                        AnimatedVisibility(
-                            visible = songListArtworkChecked,
-                            enter = fadeIn(tween(200)) + expandVertically(tween(250)),
-                            exit = fadeOut(tween(150)) + shrinkVertically(tween(200)),
-                        ) {
-                            SwitchPreference(
-                                title = stringResource(R.string.settings_allow_rectangular_artwork),
-                                checked = allowRectangularSongListArtwork,
-                                onCheckedChange = { allowed ->
-                                    allowRectangularSongListArtwork = allowed
-                                    onAllowRectangularSongListArtworkChange(allowed)
-                                },
-                            )
-                        }
-                        SwitchPreference(
-                            title = stringResource(R.string.settings_song_list_file_name_title),
-                            checked = songListFileNameChecked,
-                            onCheckedChange = { checked ->
-                                songListFileNameChecked = checked
-                                onShowSongListFileNameChange(checked)
-                            },
-                        )
-                        SwitchPreference(
-                            title = stringResource(R.string.settings_song_list_duration_title),
-                            checked = songListDurationChecked,
-                            onCheckedChange = { checked ->
-                                songListDurationChecked = checked
-                                onShowSongListDurationChange(checked)
-                            },
                         )
                     }
                 }

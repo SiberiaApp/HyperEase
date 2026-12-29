@@ -52,5 +52,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Melox"
+rootProject.name = "HyperEase"
 include(":app")

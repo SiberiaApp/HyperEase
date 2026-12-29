@@ -4,13 +4,11 @@
 
     <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
 
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
-    <uses-permission
-        android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -21,14 +19,7 @@
 
     <queries>
         <package android:name="com.miui.misound" />
-        <package android:name="com.xjcheng.musictageditor" />
-        <package android:name="com.lonx.lyrico" />
-        <package android:name="com.example.LyricBox" />
-        <package android:name="com.xuncorp.saltaudioanalyzer" />
-        <intent>
-            <action android:name="com.lonx.lyrico.action.EDIT_TAG" />
-            <data android:mimeType="audio/*" />
-        </intent>
+        <package android:name="com.android.systemui" />
     </queries>
 
     <application
@@ -43,7 +34,20 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Melox"
+        android:usesCleartextTraffic="true"
         tools:targetApi="33">
+        <meta-data
+            android:name="lyricon_module"
+            android:value="true" />
+        <meta-data
+            android:name="lyricon_module_author"
+            android:value="HyperEase" />
+        <meta-data
+            android:name="lyricon_module_description"
+            android:value="HyperEase NetEase lyrics provider" />
+        <meta-data
+            android:name="lyricon_module_tags"
+            android:resource="@array/lyricon_module_tags" />
         <activity
             android:name=".MainActivity"
             android:configChanges="fontScale|locale|layoutDirection|orientation|screenSize|uiMode"
@@ -55,21 +59,7 @@
 
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
 
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-
-                <data android:mimeType="audio/*" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-
-                <category android:name="android.intent.category.DEFAULT" />
-
-                <data android:mimeType="audio/*" />
-            </intent-filter>
         </activity>
         <!-- Media3's documented exported endpoint; MediaSession limits untrusted controllers. -->
         <service

@@ -11,10 +11,13 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -35,6 +38,7 @@ import top.yukonga.miuix.kmp.glass.rememberGlassSearchBarAlpha
 import androidx.compose.runtime.remember
 import com.melox.player.ui.glass.popupShadowOutsets
 import com.melox.player.ui.glass.GlassShadows
+import top.yukonga.miuix.kmp.material.GlassShadows as MaterialGlassShadows
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -42,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.melox.player.ui.component.liquid.LiquidGlassNavigationBar
@@ -51,11 +56,18 @@ import com.melox.player.ui.component.LocalCustomPageBackground
 import com.melox.player.ui.component.liquid.rememberIosLikeNavigationBarWidth
 import com.melox.player.ui.component.playback.FLOATING_MINI_PLAYER_BOTTOM_PADDING
 import com.melox.player.model.BottomBarStyle
+import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassNavigationBarDefaults
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Search
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import com.melox.player.R
 import top.yukonga.miuix.kmp.nav.transition.NavSettleSpec
 
 @Composable
@@ -158,7 +170,10 @@ internal fun IosLikeFloatingPlayerScaffold(
                     portraitReferenceWidth = portraitReferenceWidth,
                 )
                 val safeBarWidth = (maxWidth - FLOATING_NAVIGATION_BAR_SHADOW_PADDING * 2).coerceAtLeast(0.dp)
-                val maxBarWidth = minOf(availableBarWidth, safeBarWidth)
+                val searchButtonSize = GlassNavigationBarDefaults.Height
+                val searchButtonGap = if (showBottomSearch) 8.dp else 0.dp
+                val searchReserve = if (showBottomSearch) searchButtonSize + searchButtonGap else 0.dp
+                val maxBarWidth = (minOf(availableBarWidth, safeBarWidth) - searchReserve).coerceAtLeast(0.dp)
                 val barWidth = if (ordinaryPortrait) {
                     maxBarWidth
                 } else {
@@ -166,7 +181,7 @@ internal fun IosLikeFloatingPlayerScaffold(
                 }
                 Column(
                     modifier = Modifier.width(
-                        barWidth + FLOATING_NAVIGATION_BAR_SHADOW_PADDING * 2,
+                        barWidth + searchReserve + FLOATING_NAVIGATION_BAR_SHADOW_PADDING * 2,
                     ),
                 ) {
                     Box(
@@ -226,17 +241,45 @@ internal fun IosLikeFloatingPlayerScaffold(
                             val barBottomPadding = (
                                 navigationBottomPadding - FLOATING_NAVIGATION_BAR_SHADOW_PADDING
                             ).coerceAtLeast(0.dp)
-                            LiquidGlassNavigationBar(
-                                items = navigationItems,
-                                selectedIndex = selectedTab,
-                                onItemClick = onTabSelected,
-                                backdrop = backdrop,
-                                isBlurActive = blurEnabled && effectsSupported,
-                                isLiquidGlassActive = liquidGlassEnabled && effectsSupported,
-                                isDark = isDark,
-                                containerHighlight = floatingHighlight,
-                                bottomPadding = barBottomPadding,
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(searchButtonGap),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                LiquidGlassNavigationBar(
+                                    modifier = Modifier.weight(1f),
+                                    items = navigationItems,
+                                    selectedIndex = selectedTab,
+                                    onItemClick = onTabSelected,
+                                    backdrop = backdrop,
+                                    isBlurActive = blurEnabled && effectsSupported,
+                                    isLiquidGlassActive = liquidGlassEnabled && effectsSupported,
+                                    isDark = isDark,
+                                    containerHighlight = floatingHighlight,
+                                    bottomPadding = barBottomPadding,
+                                )
+                                if (showBottomSearch) {
+                                    val searchLabel = bottomSearchAction?.label?.value.orEmpty()
+                                        .ifEmpty { stringResource(R.string.search_hint) }
+                                    GlassIconButton(
+                                        onClick = {
+                                            bottomSearchAction?.let { action ->
+                                                if (action.enabled.value) action.onClick.value()
+                                            }
+                                        },
+                                        backdrop = backdrop,
+                                        size = searchButtonSize,
+                                        shadow = MaterialGlassShadows.Float,
+                                    ) {
+                                        Icon(
+                                            imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                                            contentDescription = searchLabel,
+                                            modifier = Modifier.size(28.dp),
+                                            tint = MiuixTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

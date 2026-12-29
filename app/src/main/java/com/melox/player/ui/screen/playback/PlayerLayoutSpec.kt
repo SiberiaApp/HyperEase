@@ -236,7 +236,7 @@ internal fun fitPlayerArtworkSize(preferredSize: Dp, availableHeight: Dp): Dp =
 // 歌词设置区域：最小歌词字号缩放（16 sp / 24 sp）。
 internal const val MIN_LYRIC_FONT_SCALE = 0.6666667f
 // 歌词设置区域：默认歌词字号缩放（100%）。
-internal const val DEFAULT_LYRIC_FONT_SCALE = 1f
+internal const val DEFAULT_LYRIC_FONT_SCALE = 1.25f
 // 歌词设置区域：最大歌词字号缩放（48 sp / 24 sp）。
 internal const val MAX_LYRIC_FONT_SCALE = 2f
 // 歌词设置区域：最小歌词字重。
@@ -332,9 +332,9 @@ internal val PLAYER_PROGRESS_TO_PRIMARY_SPACING = 32.dp
 // 播放页控制区：主控制行下边缘到功能行上边缘的间距。
 internal val PLAYER_CONTROL_GROUP_SPACING = 20.dp
 // 播放页进度条区域：未触摸时实际指示条高度。
-internal val PLAYER_PROGRESS_IDLE_HEIGHT = 6.dp
+internal val PLAYER_PROGRESS_IDLE_HEIGHT = 4.5.dp
 // 播放页进度条区域：拖动进度条的触摸目标高度。
-internal val PLAYER_PROGRESS_TOUCH_HEIGHT = 24.dp
+internal val PLAYER_PROGRESS_TOUCH_HEIGHT = 28.dp
 // 播放页进度条区域：时间文本与实际指示条下边缘的间距。
 internal val PLAYER_PROGRESS_TIME_SPACING = 8.dp
 // 播放页进度条区域：实际指示条下边缘相对触摸目标顶部的偏移。

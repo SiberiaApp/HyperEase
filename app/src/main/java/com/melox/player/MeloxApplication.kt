@@ -23,6 +23,7 @@ class MeloxApplication : Application() {
     internal val listeningStatistics by lazy { ListeningStatisticsStore(this) }
     internal val playlistRepository by lazy { PlaylistRepository(this) }
     internal val lyricsRepository by lazy { LyricsRepository(this) }
+    internal val netEase by lazy { com.melox.player.data.netease.NetEaseRepository(this) }
     internal val lyricReadings by lazy { LyricReadings { assets.open("readings/$it") } }
     internal val playbackUiVisibility = MutableStateFlow(PlaybackUiVisibility.BACKGROUND)
     internal val settingsRepository by lazy { SettingsRepository(this) }
@@ -36,6 +37,7 @@ class MeloxApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        setAppLanguage(this, com.melox.player.ui.locale.AppLanguage.SIMPLIFIED_CHINESE)
         if (noBackupFilesDir.resolve(RESTORE_JOURNAL_DIRECTORY).isDirectory) {
             try {
                 val language = runBlocking(Dispatchers.IO) { backupRepository.recoverInterruptedRestore() }

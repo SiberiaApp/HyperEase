@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/Melox-icon.png" alt="Melox app icon" width="96"><br>
+<img src="assets/HyperEase-icon.png" alt="HyperEase app icon" width="96"><br>
 
-# [Melox](https://github.com/Inefy-03/Melox)
+# HyperEase
 
 #### An Android local music player based on <a href="https://github.com/compose-miuix-ui/miuix">Miuix</a>
 
@@ -20,7 +20,7 @@ Language: [中文](./README.md) | **English** | [日本語](./README.ja.md)
 
 ## Overview
 
-Melox is an Android local music player built with Jetpack Compose, Miuix, and AndroidX Media3. Parts of its interface closely follow the design of HyperOS system apps.
+HyperEase is a fork of [Melox](https://github.com/Inefy-03/Melox) with NetEase Cloud Music support. Its Android application ID is `com.hyperease.player`.
 
 ## Screenshots
 
@@ -90,7 +90,7 @@ Melox is an Android local music player built with Jetpack Compose, Miuix, and An
 
 ## Download and install
 
-- Download: [Releases](https://github.com/Inefy-03/Melox/releases) | [Telegram](https://t.me/MeloxPlayer)
+- Upstream Melox downloads: [Releases](https://github.com/Inefy-03/Melox/releases) | [Telegram](https://t.me/MeloxPlayer)
 
 ## Credits
 

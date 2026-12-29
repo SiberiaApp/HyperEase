@@ -250,6 +250,8 @@ internal class PlaybackSnapshotStore(context: Context) {
     }
 
     private fun canOpen(item: PlaybackQueueItem): Boolean = runCatching {
+        val remoteId = com.melox.player.data.netease.netEaseId(item.contentUri)
+        if (remoteId != null) return@runCatching remoteId == item.trackId
         applicationContext.contentResolver
             .openFileDescriptor(item.contentUri.toUri(), "r")
             ?.use { true }

@@ -5,6 +5,7 @@ import top.yukonga.miuix.kmp.symbol.toImageVector
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.graphics.Bitmap
+import com.melox.player.data.netease.cloudSong
 import android.widget.Toast
 import com.melox.player.ui.component.showToast
 import androidx.activity.compose.BackHandler
@@ -130,6 +131,7 @@ import com.melox.player.model.SleepTimerState
 import com.melox.player.model.withTrackMetadata
 import com.melox.player.ui.usesMiuixSmallTopAppBar
 import com.melox.player.ui.screen.settings.LyricsInterfacePreferences
+import com.melox.player.ui.screen.netease.NetEaseLyricPreferences
 import com.melox.player.ui.screen.settings.LyricsTranslationPreferences
 import com.melox.player.ui.component.library.ArtworkPreviewOverlay
 import com.melox.player.ui.component.library.ArtworkPreviewRequest
@@ -280,6 +282,10 @@ internal fun FullPlayerScreen(
     onArtworkPageSelectedChanged: (Boolean) -> Unit,
     coverShape: CoverShape,
     allowRectangularImmersiveArtwork: Boolean,
+    netEase: com.melox.player.ui.viewmodel.NetEaseViewModel? = null,
+    onOpenNetEaseAlbum: (Long) -> Unit = {},
+    onOpenNetEaseArtist: (Long) -> Unit = {},
+    onQuality: (Long, com.melox.player.data.netease.NetEaseQuality) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val immersiveArtwork = immersiveBackdrops != null
@@ -465,7 +471,12 @@ internal fun FullPlayerScreen(
                 else selectedArtists = currentArtists
             }
         } else null
-    var showTrackActions by remember { mutableStateOf(false) }
+    var showTrackActions by remember(item?.contentUri) { mutableStateOf(false) }
+    val cloudSong = remember(item) { item?.cloudSong() }
+    var qualityOpen by remember(item?.contentUri) { mutableStateOf(false) }
+    val qualityButton: (@Composable (Color) -> Unit)? = if (netEase != null && cloudSong != null) {
+        { tint -> CloudQualityButton(netEase, cloudSong.id, tint) { qualityOpen = true } }
+    } else null
     var showLyricsSettings by remember { mutableStateOf(false) }
     var showAudioSettings by remember { mutableStateOf(false) }
     var showSleepTimer by remember { mutableStateOf(false) }
@@ -1018,6 +1029,7 @@ internal fun FullPlayerScreen(
                                         onSeek = onSeekFromPlayer,
                                         onPreviewPositionChange = onPreviewSeekFromPlayer,
                                         onCyclePlaybackMode = onCyclePlaybackMode,
+                                        qualityButton = qualityButton,
                                         onOpenAudioSettings = { showAudioSettings = true },
                                         onOpenSleepTimer = { showSleepTimer = true },
                                         onOpenQueue = onOpenQueue,
@@ -1290,7 +1302,8 @@ internal fun FullPlayerScreen(
                                             onSeek = onSeekFromPlayer,
                                             onPreviewPositionChange = onPreviewSeekFromPlayer,
                                             onCyclePlaybackMode = onCyclePlaybackMode,
-                                            onOpenAudioSettings = { showAudioSettings = true },
+                                            qualityButton = qualityButton,
+                                        onOpenAudioSettings = { showAudioSettings = true },
                                             onOpenSleepTimer = { showSleepTimer = true },
                                             onOpenQueue = onOpenQueue,
                                             onOpenTrackActions = {
@@ -1508,6 +1521,7 @@ internal fun FullPlayerScreen(
                                         onSeek = onSeekFromPlayer,
                                         onPreviewPositionChange = onPreviewSeekFromPlayer,
                                         onCyclePlaybackMode = onCyclePlaybackMode,
+                                        qualityButton = qualityButton,
                                         onOpenAudioSettings = { showAudioSettings = true },
                                         onOpenSleepTimer = { showSleepTimer = true },
                                         onOpenQueue = onOpenQueue,
@@ -1581,8 +1595,14 @@ internal fun FullPlayerScreen(
                     }
                     }
                 }
+                if (netEase != null) {
+                    CloudQualitySheet(qualityOpen, netEase, cloudSong?.id, { qualityOpen = false }, onQuality)
+                }
                 TrackActionsOverlay(
                     track = currentTrack.takeIf { showTrackActions },
+                    cloudActions = if (netEase == null) null else { track, info ->
+                        CloudTrackActions(netEase, track, info, onOpenNetEaseAlbum, onOpenNetEaseArtist) { showTrackActions = false }
+                    },
                     onDismiss = { showTrackActions = false },
                     onAddToQueue = onAddToQueue,
                     onAddToPlaylist = onAddToPlaylist,
@@ -1651,6 +1671,9 @@ internal fun FullPlayerScreen(
                     onHideControlsOnLyricsChange = {
                         displayedHideControlsOnLyrics = it
                         onHideControlsOnLyricsChange(it)
+                    },
+                    trackPreferences = {
+                        item?.contentUri?.let { NetEaseLyricPreferences(it) }
                     },
                 )
                 LyricsTranslationSheet(
@@ -1748,6 +1771,7 @@ private fun PlayerSettingsSheet(
     onLyricAdvanceEnabledChange: (Boolean) -> Unit = {},
     onCenterLyricsChange: (Boolean) -> Unit,
     onHideControlsOnLyricsChange: (Boolean) -> Unit,
+    trackPreferences: @Composable () -> Unit,
 ) {
     val wideLayout = usesMiuixSmallTopAppBar()
     val scrollState = rememberScrollState()
@@ -1783,6 +1807,7 @@ private fun PlayerSettingsSheet(
             onLyricAdvanceEnabledChange = onLyricAdvanceEnabledChange,
             onLyricAnimationModeChange = onLyricAnimationModeChange,
             onHideControlsOnLyricsChange = onHideControlsOnLyricsChange,
+            trackPreferences = trackPreferences,
             modifier = Modifier
                 .fillMaxWidth()
                 .overScrollVertical(

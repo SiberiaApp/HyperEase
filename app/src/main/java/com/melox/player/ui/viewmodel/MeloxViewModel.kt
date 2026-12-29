@@ -1,5 +1,7 @@
 package com.melox.player.ui.viewmodel
 
+import com.melox.player.data.netease.NetEaseLyricsRegistry
+
 import android.Manifest
 import android.app.Application
 import com.melox.player.R
@@ -166,7 +168,6 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
     val sleepTimerSelectionSeconds: StateFlow<Int> = mutableSleepTimerSelectionSeconds
     private var scanJob: Job? = null
     private var audioDetailsJob: Job? = null
-    private val hasInitialAudioPermission = hasAudioPermission()
     private val loadedSettings = settingsRepository.settings
         .map { settings -> LoadedSettings(value = settings, loaded = true) }
         .stateIn(
@@ -218,9 +219,7 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
         .map { it.tracks }.distinctUntilChanged()
         .mapLatest { tracks -> withContext(Dispatchers.Default) { buildInternalStorageHierarchy(tracks) } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, buildInternalStorageHierarchy(emptyList()))
-    private val scanStatus = MutableStateFlow<ScanStatus>(
-        if (hasInitialAudioPermission) ScanStatus.Scanning else ScanStatus.PermissionRequired,
-    )
+    private val scanStatus = MutableStateFlow<ScanStatus>(ScanStatus.Idle)
     private val scanGeneration = MutableStateFlow(0L)
     private val mutableScanCompletionEvents = MutableSharedFlow<Int>(extraBufferCapacity = 1)
     val scanCompletionEvents: SharedFlow<Int> = mutableScanCompletionEvents.asSharedFlow()
@@ -416,13 +415,22 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, FolderPresentationState())
 
     init {
+        viewModelScope.launch {
+            NetEaseLyricsRegistry.revision
+                .map { NetEaseLyricsRegistry.entryFor(playbackState.value.currentItem?.contentUri) }
+                .distinctUntilChanged { previous, current -> previous === current }
+                .collect { entry ->
+                    if (entry != null) refreshCurrentLyrics()
+                }
+        }
         playbackController.setHighPrecisionOutput(initialSettings.highPrecisionOutput)
         playbackController.setPlaybackSpeed(initialSettings.playbackSpeed)
         playbackController.setAutoExtendSleepTimer(initialSettings.autoExtendSleepTimer)
         playbackController.setPlaybackPauseFade(initialSettings.playbackPauseFade)
         playbackController.setPreviousTrackRestarts(initialSettings.previousTrackRestarts)
         viewModelScope.launch {
-            playlists.value = playlistRepository.load()
+            // HyperEase is cloud-only: persisted local playlists are not loaded.
+            playlists.value = emptyList()
             playlistsLoaded.value = true
         }
         viewModelScope.launch {
@@ -447,13 +455,7 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
                     playlistReadableContentUris.value = playlistRepository.readableContentUris(candidates)
                 }
         }
-        // Startup scanning never triggers a permission dialog; the Activity owns that UI flow.
-        if (hasInitialAudioPermission) {
-            startMusicScan(
-                restoreCachedTracks = true,
-                refreshAfterRestore = initialSettings.refreshLibraryOnStart,
-            )
-        }
+        // Local music scanning and local playback are intentionally absent from HyperEase.
     }
 
     fun setThemeMode(themeMode: ThemeMode) {
@@ -1329,9 +1331,6 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 audioDetailsJob?.cancelAndJoin()
                 librarySaveQueue.clear()
-                if (hasAudioPermission()) {
-                    startMusicScan(restoreCachedTracks = false, refreshAfterRestore = true, settingsOverride = restored)
-                }
             }
         }
     }
@@ -1417,6 +1416,15 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    internal fun changeCloudQuality(id: Long, quality: com.melox.player.data.netease.NetEaseQuality) {
+        playbackController.changeCloudQuality(id, quality.level)
+    }
+
+    fun refreshCurrentLyrics() {
+        lyricsRefreshRevision.value += 1L
+        playbackState.value.currentItem?.contentUri?.let(playbackController::refreshPlaybackLyrics)
+    }
+
     fun playHomeRecommendation(
         selectedTrack: MusicTrack,
         loadedRecommendations: List<MusicTrack>,
@@ -1431,10 +1439,6 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
 
     fun applyStartupPlayback(allowAutoPlay: Boolean) {
         playbackController.applyStartupPlayback(allowAutoPlay)
-    }
-
-    fun playExternalAudio(uri: Uri) {
-        playbackController.playExternal(uri)
     }
 
     fun togglePlayPause() = playbackController.togglePlayPause()
@@ -1577,15 +1581,7 @@ class MeloxViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun scanMusic() {
-        if (!hasAudioPermission()) {
-            markPermissionRequired()
-            return
-        }
-        startMusicScan(
-            restoreCachedTracks = false,
-            refreshAfterRestore = true,
-            notifyUser = true,
-        )
+        // No local music library in HyperEase.
     }
 
     private fun startMusicScan(

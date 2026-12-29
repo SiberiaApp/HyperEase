@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/Melox-icon.png" alt="Melox アプリアイコン" width="96"><br>
+<img src="assets/HyperEase-icon.png" alt="HyperEase アプリアイコン" width="96"><br>
 
-# [Melox](https://github.com/Inefy-03/Melox)
+# HyperEase
 
 #### <a href="https://github.com/compose-miuix-ui/miuix">Miuix</a> をベースにした Android 向けローカル音楽プレーヤー
 
@@ -20,7 +20,7 @@ Language: [中文](./README.md) | [English](./README.en.md) | **日本語**
 
 ## 概要
 
-Melox は、Jetpack Compose、Miuix、AndroidX Media3 を使用した Android 向けローカル音楽プレーヤーです。一部の画面は HyperOS のシステムアプリのデザインを忠実に再現しています。
+HyperEase は [Melox](https://github.com/Inefy-03/Melox) をベースに、網易雲音楽に対応した Android 音楽プレーヤーです。アプリケーション ID は `com.hyperease.player` です。
 
 ## 画面プレビュー
 
@@ -90,7 +90,7 @@ Melox は、Jetpack Compose、Miuix、AndroidX Media3 を使用した Android �
 
 ## ダウンロードとインストール
 
-- ダウンロード：[Releases](https://github.com/Inefy-03/Melox/releases) ｜ [Telegram](https://t.me/MeloxPlayer)
+- オリジナル版 Melox のダウンロード：[Releases](https://github.com/Inefy-03/Melox/releases) ｜ [Telegram](https://t.me/MeloxPlayer)
 
 ## 謝辞
 

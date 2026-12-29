@@ -16,25 +16,24 @@ import com.melox.player.model.ThemeMode
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class MeloxInstrumentedTest {
     @Test
-    fun packageIsOfflineAndUsesExpectedApplicationId() {
+    fun packageUsesHyperEaseIdentityAndExpectedNetworkPermissions() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val packageInfo = context.packageManager.getPackageInfo(
             context.packageName,
             android.content.pm.PackageManager.GET_PERMISSIONS,
         )
 
-        assertEquals("com.melox.player", context.packageName)
-        assertFalse(
-            packageInfo.requestedPermissions
-                .orEmpty()
-                .contains(Manifest.permission.INTERNET),
-        )
+        assertEquals("com.hyperease.player", context.packageName)
+        assertEquals("HyperEase", context.packageManager.getApplicationLabel(context.applicationInfo).toString())
+        assertEquals(R.mipmap.ic_launcher, context.applicationInfo.icon)
+        assertTrue(Manifest.permission.INTERNET in packageInfo.requestedPermissions.orEmpty())
         assertFalse(
             packageInfo.requestedPermissions
                 .orEmpty()

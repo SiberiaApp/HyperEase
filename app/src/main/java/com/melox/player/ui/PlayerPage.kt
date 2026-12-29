@@ -20,9 +20,11 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 @Composable
 internal fun PlayerPage(
     title: String,
+    largeTitle: String = title,
     outerPadding: PaddingValues,
     scrollBehavior: ScrollBehavior,
     useSmallTopAppBar: Boolean,
+    expandableTopBar: Boolean = true,
     isRootPage: Boolean = true,
     hasAlphabetIndex: Boolean = false,
     subtitle: String = "",
@@ -41,11 +43,13 @@ internal fun PlayerPage(
                 if (!isRootPage) {
                     TopAppBar(
                         title = title,
+                        largeTitle = largeTitle,
                         subtitle = subtitle,
                         subtitleColor = if (subtitleVisible) {
                             MiuixTheme.colorScheme.onSurfaceVariantSummary
                         } else Color.Transparent,
                         scrollBehavior = scrollBehavior,
+                        expandable = expandableTopBar,
                         navigationIcon = navigationIcon,
                         actions = actions,
                         bottomContent = bottomContent,
@@ -67,11 +71,13 @@ internal fun PlayerPage(
                 } else {
                     TopAppBar(
                         title = title,
+                        largeTitle = largeTitle,
                         subtitle = subtitle,
                         subtitleColor = if (subtitleVisible) {
                             MiuixTheme.colorScheme.onSurfaceVariantSummary
                         } else Color.Transparent,
                         modifier = Modifier,
+                        expandable = expandableTopBar,
                         navigationIcon = navigationIcon,
                         actions = actions,
                         scrollBehavior = scrollBehavior,

@@ -7,6 +7,8 @@ import android.graphics.BlurMaskFilter
 import android.os.SystemClock
 import android.util.AtomicFile
 import android.util.LruCache
+import com.melox.player.data.netease.NetEaseArtworkRegistry
+import com.melox.player.data.netease.loadRemoteArtworkBitmap
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.Image
@@ -828,10 +830,17 @@ private fun loadArtworkThumbnail(
     artistImage: Boolean = false,
 ): ArtworkExtractionResult {
     return try {
-        readEmbeddedArtwork(context, contentUri, artistImage) { open ->
-            decodeSampledBitmap(open, targetSizePx.coerceAtLeast(1))
-        }?.let(ArtworkExtractionResult::Loaded)
-            ?: ArtworkExtractionResult.Missing
+        val remoteCoverUrl = NetEaseArtworkRegistry.coverUrlFor(contentUri)
+        if (remoteCoverUrl != null) {
+            loadRemoteArtworkBitmap(remoteCoverUrl, targetSizePx.coerceAtLeast(1))
+                ?.let(ArtworkExtractionResult::Loaded)
+                ?: ArtworkExtractionResult.Missing
+        } else {
+            readEmbeddedArtwork(context, contentUri, artistImage) { open ->
+                decodeSampledBitmap(open, targetSizePx.coerceAtLeast(1))
+            }?.let(ArtworkExtractionResult::Loaded)
+                ?: ArtworkExtractionResult.Missing
+        }
     } catch (_: Exception) {
         ArtworkExtractionResult.Failed
     } catch (_: OutOfMemoryError) {

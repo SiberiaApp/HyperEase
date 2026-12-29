@@ -98,7 +98,7 @@ internal suspend fun saveArtworkToGallery(
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, artwork.displayName)
             put(MediaStore.Images.Media.MIME_TYPE, artwork.mimeType)
-            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Melox")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/HyperEase")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val uri = runCatching {
@@ -131,7 +131,7 @@ private suspend fun saveArtworkToLegacyGallery(
     return try {
         val directory = File(
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-            "Melox",
+            "HyperEase",
         )
         check(directory.isDirectory || directory.mkdirs())
         val file = File.createTempFile(

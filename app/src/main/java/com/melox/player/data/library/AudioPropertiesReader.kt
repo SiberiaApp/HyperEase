@@ -44,6 +44,7 @@ internal class AudioPropertiesReader(
     private val contentResolver: ContentResolver,
 ) {
     fun readTags(contentUri: String): LocalAudioTags? {
+        if (com.melox.player.data.netease.netEaseId(contentUri) != null) return null
         val tags = try {
             contentResolver.openFileDescriptor(contentUri.toUri(), "r")?.use { descriptor ->
                 TagLib.getMetadata(descriptor.dup().detachFd(), false)
@@ -70,6 +71,7 @@ internal class AudioPropertiesReader(
     }
 
     fun read(contentUri: String): LocalAudioProperties? {
+        if (com.melox.player.data.netease.netEaseId(contentUri) != null) return null
         var probeWav = true
         val properties = readNativeProperties(contentUri) { probeWav = it }
         if (!probeWav) return properties

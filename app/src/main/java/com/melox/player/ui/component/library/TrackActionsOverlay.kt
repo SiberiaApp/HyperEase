@@ -84,6 +84,7 @@ fun TrackActionsOverlay(
     showLunaBeatEditor: Boolean,
     showSaltAudioEditor: Boolean,
     showSaltAudioAnalyzer: Boolean,
+    cloudActions: (@Composable (MusicTrack, () -> Unit) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val mutations = LocalTrackMutationActions.current
@@ -276,6 +277,13 @@ fun TrackActionsOverlay(
                             enabled = track != null && selectedTrack.contentUri !in mutations?.hiddenContentUris.orEmpty(),
                         ),
                     )
+                    if (cloudActions != null && selectedTrack.contentUri.startsWith("netease://")) {
+                        cloudActions(selectedTrack) {
+                            songInfoTrack = selectedTrack
+                            onDismiss()
+                        }
+                        return@Card
+                    }
                     TrackAction(
                         icon = MiuixIcons.Symbol.CopyEditPoint.toImageVector(),
                         text = stringResource(R.string.playlist_add_to),
@@ -495,7 +503,9 @@ fun TrackActionsOverlay(
                     SongInfoRow(stringResource(R.string.song_info_title), infoTrack.title)
                     SongInfoRow(stringResource(R.string.song_info_artist), infoTrack.artist)
                     SongInfoRow(stringResource(R.string.song_info_album), infoTrack.album)
-                    SongInfoRow(
+                    if (infoTrack.contentUri.startsWith("netease://")) {
+                        SongInfoRow(stringResource(R.string.ncm_id), infoTrack.id.toString())
+                    } else SongInfoRow(
                         stringResource(R.string.song_info_album_artist),
                         infoTrack.albumArtist,
                     )
@@ -508,6 +518,10 @@ fun TrackActionsOverlay(
                         stringResource(R.string.song_info_duration),
                         formatDuration(infoTrack.durationMs),
                     )
+                    if (infoTrack.contentUri.startsWith("netease://")) {
+                        SongInfoRow(stringResource(R.string.ncm_copy), "https://music.163.com/song?id=${infoTrack.id}")
+                        return@Card
+                    }
                     SongInfoRow(
                         stringResource(R.string.song_info_format),
                         infoTrack.audioFormatLabel(),
@@ -631,7 +645,7 @@ private fun SheetScrollableContent(
 }
 
 @Composable
-private fun TrackAction(
+internal fun TrackAction(
     icon: ImageVector,
     text: String,
     iconSize: Dp = TrackActionIconSize,

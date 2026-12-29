@@ -528,6 +528,13 @@ class PlaybackController(context: Context) {
         }
     }
 
+    internal fun changeCloudQuality(id: Long, level: String) = withController { controller ->
+        controller.sendCustomCommand(SessionCommand(ACTION_CLOUD_QUALITY, Bundle.EMPTY), Bundle().apply {
+            putLong("id", id)
+            putString("level", level)
+        })
+    }
+
     fun refreshPlaybackLyrics(contentUri: String) = withController { controller ->
         controller.sendCustomCommand(
             SessionCommand(ACTION_REFRESH_PLAYBACK_LYRICS, Bundle.EMPTY),

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title desc">
+  <title id="title">蓝色圆环 G 标志</title>
+  <desc id="desc">蓝色方形背景上的白色开口圆环，顶部偏右有一道斜向缺口，圆环内部为同心深蓝圆环与白色圆孔。</desc>
+
+  <!-- 背景 -->
+  <rect width="1024" height="1024" fill="#3383FF"/>
+
+  <!-- 白色开口圆环：外半径 318.33，内半径 188.705，缺口由两条平行斜线构成 -->
+  <path fill="#FFFFFF" d="M 645.839 378.971 L 671.008 236.228 A 318.33 318.33 0 1 0 742.356 292.295 L 697.838 544.768 A 188.705 188.705 0 1 1 645.839 378.971 Z"/>
+
+  <!-- 内部深蓝圆环与白色圆孔 -->
+  <circle cx="512" cy="512" r="127.685" fill="#0163FF"/>
+  <circle cx="512" cy="512" r="70.485" fill="#FFFFFF"/>
+</svg>

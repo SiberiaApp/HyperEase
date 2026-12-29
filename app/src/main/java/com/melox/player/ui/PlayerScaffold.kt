@@ -83,6 +83,8 @@ import com.melox.player.model.BottomBarStyle
 import com.melox.player.model.BottomBarTab
 import com.melox.player.ui.component.FixedPageBackgroundHost
 import com.melox.player.ui.component.GaussianBlurredBar
+import com.melox.player.ui.component.Icon
+import com.melox.player.ui.component.IconButton
 import com.melox.player.ui.component.LocalCustomPageBackground
 import com.melox.player.ui.component.miuixBarColor
 import com.melox.player.ui.component.pageTextureBlur
@@ -160,6 +162,9 @@ private const val NAVIGATION_FADE_OUT_DURATION_MILLIS = 140
 internal val BottomBarTab.navigationLabelRes: Int
     get() = when (this) {
         BottomBarTab.HOME -> R.string.navigation_home
+        BottomBarTab.FAVORITES -> R.string.navigation_favorites
+        BottomBarTab.MY -> R.string.navigation_my
+        BottomBarTab.HEARTBEAT -> R.string.navigation_heartbeat
         BottomBarTab.SONGS -> R.string.navigation_music
         BottomBarTab.LIBRARY -> R.string.navigation_library
         BottomBarTab.SETTINGS -> R.string.navigation_settings
@@ -167,6 +172,7 @@ internal val BottomBarTab.navigationLabelRes: Int
         BottomBarTab.ALBUMS -> R.string.navigation_albums
         BottomBarTab.ARTISTS -> R.string.navigation_artists
         BottomBarTab.FOLDERS -> R.string.navigation_folders
+        BottomBarTab.EXPLORE -> R.string.navigation_explore
     }
 
 @Composable
@@ -175,6 +181,9 @@ internal fun rootNavigationItems(tabs: List<BottomBarTab>): List<NavigationItem>
     val icon = remember(tab) {
         when (tab) {
             BottomBarTab.HOME -> MiuixIcons.Symbol.HomeScreen.toImageVector()
+            BottomBarTab.FAVORITES -> MiuixIcons.Symbol.Favorites.toImageVector()
+            BottomBarTab.MY -> MiuixIcons.Symbol.Profile.toImageVector()
+            BottomBarTab.HEARTBEAT -> MiuixIcons.Symbol.Compass.toImageVector()
             BottomBarTab.SONGS -> filledMusic1
             BottomBarTab.LIBRARY -> MiuixIcons.Symbol.Album1.toImageVector()
             BottomBarTab.SETTINGS -> MiuixIcons.Symbol.AppSettings.toImageVector()
@@ -182,6 +191,7 @@ internal fun rootNavigationItems(tabs: List<BottomBarTab>): List<NavigationItem>
             BottomBarTab.ALBUMS -> MiuixIcons.Symbol.Album2.toImageVector()
             BottomBarTab.ARTISTS -> MiuixIcons.Symbol.AccountsSync.toImageVector()
             BottomBarTab.FOLDERS -> MiuixIcons.Symbol.FolderFill.toImageVector()
+            BottomBarTab.EXPLORE -> MiuixIcons.Symbol.Compass.toImageVector()
         }
     }
     NavigationItem(label = label, icon = icon)
@@ -558,6 +568,8 @@ internal fun PlayerScaffold(
             playerNavigationOffset = playerNavigationOffset,
             miniPlayer = miniPlayer,
             backdropRefreshSignal = backdropRefreshSignal,
+            bottomSearchAction = bottomSearchAction,
+            showBottomSearch = showBottomSearch,
             content = { padding -> stableContent(padding, false) },
         )
     }
@@ -695,6 +707,8 @@ private fun BasePlayerScaffold(
     playerNavigationOffset: () -> Float,
     miniPlayer: @Composable (MiniPlayerChrome) -> Unit,
     backdropRefreshSignal: (() -> Float)?,
+    bottomSearchAction: BottomSearchAction?,
+    showBottomSearch: Boolean,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val normalBarColor = bottomBarBackdrop.miuixBarColor()
@@ -757,17 +771,40 @@ private fun BasePlayerScaffold(
                                         alpha = NORMAL_BAR_STROKE_ALPHA,
                                     ),
                                 )
-                                NavigationBar(
-                                    color = normalBarColor,
-                                    showDivider = false,
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    navigationItems.forEachIndexed { index, item ->
-                                        NavigationBarItem(
-                                            selected = selectedTab == index,
-                                            onClick = { onTabSelected(index) },
-                                            icon = item.icon,
-                                            label = item.label,
-                                        )
+                                    NavigationBar(
+                                        modifier = Modifier.weight(1f),
+                                        color = normalBarColor,
+                                        showDivider = false,
+                                    ) {
+                                        navigationItems.forEachIndexed { index, item ->
+                                            NavigationBarItem(
+                                                selected = selectedTab == index,
+                                                onClick = { onTabSelected(index) },
+                                                icon = item.icon,
+                                                label = item.label,
+                                            )
+                                        }
+                                    }
+                                    if (showBottomSearch) {
+                                        val searchLabel = bottomSearchAction?.label?.value.orEmpty()
+                                            .ifEmpty { stringResource(R.string.search_hint) }
+                                        IconButton(
+                                            onClick = {
+                                                bottomSearchAction?.let { action ->
+                                                    if (action.enabled.value) action.onClick.value()
+                                                }
+                                            },
+                                            modifier = Modifier.padding(end = 8.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = MiuixIcons.Symbol.Search.toImageVector(),
+                                                contentDescription = searchLabel,
+                                            )
+                                        }
                                     }
                                 }
                             }
