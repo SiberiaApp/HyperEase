@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
@@ -91,29 +92,12 @@ internal fun NetEaseSearchResultsScreen(
     var handledFocusRequest by remember { mutableIntStateOf(focusRequest) }
     val latestSubmittedQuery by rememberUpdatedState(state.submittedQuery)
     val currentOnLiveQuery by rememberUpdatedState(onLiveQuery)
-    val tabBackdrop = rememberLayerBackdrop()
-    var selectedSong by remember { mutableStateOf<NetEaseSong?>(null) }
-    val selectedTrack = remember(selectedSong) { selectedSong?.asTrack() }
     val searchVisibleState = rememberUpdatedState(searchVisible)
     val baseScrollBehavior = MiuixScrollBehavior()
     val scrollBehavior = remember(baseScrollBehavior) {
         SearchTopBarScrollBehavior(baseScrollBehavior) { searchVisibleState.value }
     }
     val listState = rememberLazyListState()
-    val selectedType = state.selectedType
-    val songTracks = remember(state.songs) { state.songs.map(NetEaseSong::asTrack) }
-    val typeLabels = listOf(
-        stringResource(R.string.netease_search_song),
-        stringResource(R.string.netease_search_album),
-        stringResource(R.string.netease_search_artist),
-        stringResource(R.string.netease_search_playlist),
-    )
-    val hasResults = when (selectedType) {
-        NetEaseSearchType.SONG -> state.songs.isNotEmpty()
-        NetEaseSearchType.ALBUM -> state.albums.isNotEmpty()
-        NetEaseSearchType.ARTIST -> state.artists.isNotEmpty()
-        NetEaseSearchType.PLAYLIST -> state.playlists.isNotEmpty()
-    }
     LaunchedEffect(focusRequest, isTop) {
         if (focusRequest != handledFocusRequest) {
             handledFocusRequest = focusRequest
@@ -179,147 +163,197 @@ internal fun NetEaseSearchResultsScreen(
             )
         },
     ) { padding, behavior ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical(behavior)
-                .nestedScroll(behavior.nestedScrollConnection),
+        NetEaseSearchResultsContent(
+            state = state,
+            listState = listState,
             contentPadding = padding.adjustPadding(
                 start = { it + 12.dp },
                 end = { it + 12.dp },
                 top = { it + 8.dp },
                 bottom = { it + 24.dp },
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item("tabs") {
-                GlassSegmentedTabRow(
-                    tabs = typeLabels,
-                    selectedIndex = selectedType.ordinal,
-                    onSelect = { index -> onSelectType(NetEaseSearchType.entries[index]) },
-                    backdrop = tabBackdrop,
-                    modifier = Modifier.fillMaxWidth(),
-                    surfaceAlpha = 0f,
-                    shadow = null,
+            modifier = Modifier
+                .fillMaxSize()
+                .overScrollVertical(behavior)
+                .nestedScroll(behavior.nestedScrollConnection),
+            currentTrackUri = currentTrackUri,
+            netEase = netEase,
+            melox = melox,
+            onSelectType = onSelectType,
+            onLoadMore = onLoadMore,
+            onRetry = onRetry,
+            onAlbum = onAlbum,
+            onArtist = onArtist,
+            onPlaylist = onPlaylist,
+        )
+    }
+}
+
+@Composable
+internal fun NetEaseSearchResultsContent(
+    state: NetEaseSearchUiState,
+    listState: LazyListState,
+    contentPadding: PaddingValues,
+    modifier: Modifier,
+    currentTrackUri: String?,
+    netEase: NetEaseViewModel,
+    melox: MeloxViewModel,
+    onSelectType: (NetEaseSearchType) -> Unit,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit,
+    onAlbum: (Long) -> Unit,
+    onArtist: (Long) -> Unit,
+    onPlaylist: (Long) -> Unit,
+    pendingQuery: Boolean = false,
+) {
+    val tabBackdrop = rememberLayerBackdrop()
+    var selectedSong by remember { mutableStateOf<NetEaseSong?>(null) }
+    val selectedTrack = remember(selectedSong) { selectedSong?.asTrack() }
+    val selectedType = state.selectedType
+    val songTracks = remember(state.songs) { state.songs.map(NetEaseSong::asTrack) }
+    val typeLabels = listOf(
+        stringResource(R.string.netease_search_song),
+        stringResource(R.string.netease_search_album),
+        stringResource(R.string.netease_search_artist),
+        stringResource(R.string.netease_search_playlist),
+    )
+    val hasResults = when (selectedType) {
+        NetEaseSearchType.SONG -> state.songs.isNotEmpty()
+        NetEaseSearchType.ALBUM -> state.albums.isNotEmpty()
+        NetEaseSearchType.ARTIST -> state.artists.isNotEmpty()
+        NetEaseSearchType.PLAYLIST -> state.playlists.isNotEmpty()
+    }
+    LazyColumn(
+        state = listState,
+        modifier = modifier,
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item("tabs") {
+            GlassSegmentedTabRow(
+                tabs = typeLabels,
+                selectedIndex = selectedType.ordinal,
+                onSelect = { index -> onSelectType(NetEaseSearchType.entries[index]) },
+                backdrop = tabBackdrop,
+                modifier = Modifier.fillMaxWidth(),
+                surfaceAlpha = 0f,
+                shadow = null,
+            )
+        }
+        when {
+            pendingQuery || state.loading -> item("loading") {
+                SearchLoadingCard()
+            }
+            state.failed -> item("failed") {
+                EntityStatusCard(
+                    title = stringResource(R.string.netease_search_retry),
+                    onClick = onRetry,
                 )
             }
-            when {
-                state.loading -> item("loading") {
-                    SearchLoadingCard()
-                }
-                state.failed -> item("failed") {
-                    EntityStatusCard(
-                        title = stringResource(R.string.netease_search_retry),
-                        onClick = onRetry,
-                    )
-                }
-                !hasResults -> item("empty") {
-                    EntityStatusCard(
-                        title = stringResource(R.string.netease_search_empty),
-                        enabled = false,
-                    )
-                }
-                else -> {
-                    item("results") {
-                        when (selectedType) {
-                            NetEaseSearchType.SONG -> {
-                                PageCard(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    insideMargin = PaddingValues(0.dp),
-                                ) {
-                                    Column {
-                                        state.songs.forEachIndexed { index, song ->
-                                            val track = songTracks[index]
-                                            MusicTrackRow(
-                                                track = track,
-                                                isCurrent = currentTrackUri == track.contentUri,
-                                                onClick = {
-                                                    netEase.playSong(song, state.songs, melox)
-                                                },
-                                                onMoreClick = { selectedSong = song },
-                                                artworkContent = {
-                                                    NetEaseCover(
-                                                        url = NetEaseArtworkRegistry.coverUrlFor(track.contentUri)
-                                                            ?: song.coverUrl,
-                                                        modifier = Modifier.size(48.dp),
-                                                        shape = RoundedCornerShape(6.dp),
-                                                    )
-                                                },
-                                            )
-                                            if (index != state.songs.lastIndex) {
-                                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                                            }
+            !hasResults -> item("empty") {
+                EntityStatusCard(
+                    title = stringResource(R.string.netease_search_empty),
+                    enabled = false,
+                )
+            }
+            else -> {
+                item("results") {
+                    when (selectedType) {
+                        NetEaseSearchType.SONG -> {
+                            PageCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                insideMargin = PaddingValues(0.dp),
+                            ) {
+                                Column {
+                                    state.songs.forEachIndexed { index, song ->
+                                        val track = songTracks[index]
+                                        MusicTrackRow(
+                                            track = track,
+                                            isCurrent = currentTrackUri == track.contentUri,
+                                            onClick = {
+                                                netEase.playSong(song, state.songs, melox)
+                                            },
+                                            onMoreClick = { selectedSong = song },
+                                            artworkContent = {
+                                                NetEaseCover(
+                                                    url = NetEaseArtworkRegistry.coverUrlFor(track.contentUri)
+                                                        ?: song.coverUrl,
+                                                    modifier = Modifier.size(48.dp),
+                                                    shape = RoundedCornerShape(6.dp),
+                                                )
+                                            },
+                                        )
+                                        if (index != state.songs.lastIndex) {
+                                            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                                         }
                                     }
                                 }
                             }
-                            NetEaseSearchType.ALBUM -> {
-                                PlaylistResultCard(
-                                    playlists = state.albums,
-                                    summary = { album ->
-                                        listOfNotNull(
-                                            album.artistName,
-                                            if (album.trackCount > 0) {
-                                                stringResource(R.string.netease_search_song_count, album.trackCount)
-                                            } else {
-                                                null
-                                            },
-                                        ).joinToString(" · ")
-                                    },
-                                    onClick = onAlbum,
-                                )
-                            }
-                            NetEaseSearchType.ARTIST -> {
-                                ArtistResultCard(
-                                    artists = state.artists,
-                                    onClick = onArtist,
-                                )
-                            }
-                            NetEaseSearchType.PLAYLIST -> {
-                                PlaylistResultCard(
-                                    playlists = state.playlists,
-                                    summary = { playlist ->
-                                        listOfNotNull(
-                                            playlist.creatorName,
-                                            if (playlist.trackCount > 0) {
-                                                stringResource(R.string.netease_search_song_count, playlist.trackCount)
-                                            } else {
-                                                null
-                                            },
-                                        ).joinToString(" · ")
-                                    },
-                                    onClick = onPlaylist,
-                                )
-                            }
                         }
-                    }
-                    item("footer") {
-                        when {
-                            state.loadingMore -> EntityLoadMoreIndicator(
-                                stringResource(R.string.netease_search_loading_more),
+                        NetEaseSearchType.ALBUM -> {
+                            PlaylistResultCard(
+                                playlists = state.albums,
+                                summary = { album ->
+                                    listOfNotNull(
+                                        album.artistName,
+                                        if (album.trackCount > 0) {
+                                            stringResource(R.string.netease_search_song_count, album.trackCount)
+                                        } else {
+                                            null
+                                        },
+                                    ).joinToString(" · ")
+                                },
+                                onClick = onAlbum,
                             )
-                            state.moreFailed -> EntityLoadMoreRetry(
-                                stringResource(R.string.netease_search_retry),
-                                onRetry,
+                        }
+                        NetEaseSearchType.ARTIST -> {
+                            ArtistResultCard(
+                                artists = state.artists,
+                                onClick = onArtist,
                             )
-                            !state.hasMore -> EntityEndHint(
-                                stringResource(R.string.netease_search_no_more),
+                        }
+                        NetEaseSearchType.PLAYLIST -> {
+                            PlaylistResultCard(
+                                playlists = state.playlists,
+                                summary = { playlist ->
+                                    listOfNotNull(
+                                        playlist.creatorName,
+                                        if (playlist.trackCount > 0) {
+                                            stringResource(R.string.netease_search_song_count, playlist.trackCount)
+                                        } else {
+                                            null
+                                        },
+                                    ).joinToString(" · ")
+                                },
+                                onClick = onPlaylist,
                             )
                         }
                     }
                 }
+                item("footer") {
+                    when {
+                        state.loadingMore -> EntityLoadMoreIndicator(
+                            stringResource(R.string.netease_search_loading_more),
+                        )
+                        state.moreFailed -> EntityLoadMoreRetry(
+                            stringResource(R.string.netease_search_retry),
+                            onRetry,
+                        )
+                        !state.hasMore -> EntityEndHint(
+                            stringResource(R.string.netease_search_no_more),
+                        )
+                    }
+                }
             }
         }
-        AutoLoadMoreEffect(
-            listState = listState,
-            itemKeys = setOf("results"),
-            enabled = state.hasMore && !state.loading && !state.loadingMore && !state.moreFailed,
-            loadKey = state.offset,
-            onLoad = onLoadMore,
-        )
     }
-
+    AutoLoadMoreEffect(
+        listState = listState,
+        itemKeys = setOf("results"),
+        enabled = state.hasMore && !state.loading && !state.loadingMore && !state.moreFailed,
+        loadKey = state.offset,
+        onLoad = onLoadMore,
+    )
     TrackActionsOverlay(
         track = selectedTrack,
         onDismiss = { selectedSong = null },

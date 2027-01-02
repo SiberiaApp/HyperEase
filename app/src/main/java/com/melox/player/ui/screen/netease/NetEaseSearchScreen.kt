@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.melox.player.R
 import com.melox.player.data.netease.LIVE_SEARCH_DEBOUNCE_MS
+import com.melox.player.data.netease.NetEaseSearchType
 import com.melox.player.data.netease.NetEaseSearchUiState
 import com.melox.player.ui.PlayerPage
 import com.melox.player.ui.component.Icon
@@ -40,6 +42,8 @@ import com.melox.player.ui.component.library.LibrarySearchButton
 import com.melox.player.ui.component.library.rememberSearchTopBarScrollBehavior
 import com.melox.player.ui.component.navigationBackIcon
 import com.melox.player.ui.component.overScrollVertical
+import com.melox.player.ui.viewmodel.MeloxViewModel
+import com.melox.player.ui.viewmodel.NetEaseViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -52,12 +56,21 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 @Composable
 internal fun NetEaseSearchScreen(
     state: NetEaseSearchUiState,
+    currentTrackUri: String?,
+    netEase: NetEaseViewModel,
+    melox: MeloxViewModel,
     outerPadding: PaddingValues,
     focusRequest: Int,
     isTop: Boolean,
     onBack: () -> Unit,
     onSubmit: (String) -> Unit,
     onClearHistory: () -> Unit,
+    onSelectType: (NetEaseSearchType) -> Unit,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit,
+    onAlbum: (Long) -> Unit,
+    onArtist: (Long) -> Unit,
+    onPlaylist: (Long) -> Unit,
 ) {
     val queryState = rememberTextFieldState()
     var searchVisible by rememberSaveable { mutableStateOf(true) }
@@ -87,8 +100,6 @@ internal fun NetEaseSearchScreen(
     val submit: (String) -> Unit = { raw ->
         val cleaned = raw.trim()
         if (cleaned.isNotEmpty()) {
-            searchVisible = false
-            searchFocused = false
             currentOnSubmit(cleaned)
         }
     }
@@ -130,83 +141,111 @@ internal fun NetEaseSearchScreen(
                 label = stringResource(R.string.netease_search_hint),
                 onFocusedChange = { searchFocused = it },
                 onVisibleChange = { visible ->
-                    searchVisible = visible
-                    if (!visible) searchFocused = false
+                    if (visible) {
+                        searchVisible = true
+                    } else {
+                        searchFocused = false
+                        onBack()
+                    }
                 },
             )
         },
     ) { padding, behavior ->
         val listState = rememberLazyListState()
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .overScrollVertical(behavior)
-                .nestedScroll(behavior.nestedScrollConnection),
-            contentPadding = padding.adjustPadding(
-                start = { it + 12.dp },
-                end = { it + 12.dp },
-                top = { it + 8.dp },
-                bottom = { it + 24.dp },
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item("history-title") {
-                SmallTitle(
-                    text = stringResource(R.string.netease_search_history),
-                    modifier = Modifier.fillMaxWidth(),
-                    insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
-                )
-            }
-            if (state.history.isEmpty()) {
-                item("history-empty") {
-                    EntityStatusCard(
-                        title = stringResource(R.string.netease_search_history_empty),
-                        enabled = false,
+        val contentPadding = padding.adjustPadding(
+            start = { it + 12.dp },
+            end = { it + 12.dp },
+            top = { it + 8.dp },
+            bottom = { it + 24.dp },
+        )
+        val listModifier = Modifier
+            .fillMaxSize()
+            .overScrollVertical(behavior)
+            .nestedScroll(behavior.nestedScrollConnection)
+        val query = queryState.text.toString().trim()
+        if (query.isNotEmpty()) {
+            NetEaseSearchResultsContent(
+                state = state,
+                listState = listState,
+                contentPadding = contentPadding,
+                modifier = listModifier,
+                currentTrackUri = currentTrackUri,
+                netEase = netEase,
+                melox = melox,
+                onSelectType = onSelectType,
+                onLoadMore = onLoadMore,
+                onRetry = onRetry,
+                onAlbum = onAlbum,
+                onArtist = onArtist,
+                onPlaylist = onPlaylist,
+                pendingQuery = query != state.submittedQuery.trim(),
+            )
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = listModifier,
+                contentPadding = contentPadding,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item("history-title") {
+                    SmallTitle(
+                        text = stringResource(R.string.netease_search_history),
+                        modifier = Modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
                     )
                 }
-            } else {
-                item("history-chips") {
-                    FlowRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        state.history.forEach { keyword ->
-                            TextButton(
-                                text = keyword,
-                                onClick = { submit(keyword) },
-                                minWidth = 0.dp,
-                                minHeight = 36.dp,
-                                cornerRadius = 20.dp,
-                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                                textStyle = MiuixTheme.textStyles.body2,
-                            )
+                if (state.history.isEmpty()) {
+                    item("history-empty") {
+                        EntityStatusCard(
+                            title = stringResource(R.string.netease_search_history_empty),
+                            enabled = false,
+                        )
+                    }
+                } else {
+                    item("history-chips") {
+                        FlowRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            state.history.forEach { keyword ->
+                                TextButton(
+                                    text = keyword,
+                                    onClick = {
+                                        queryState.setTextAndPlaceCursorAtEnd(keyword)
+                                    },
+                                    minWidth = 0.dp,
+                                    minHeight = 36.dp,
+                                    cornerRadius = 20.dp,
+                                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                    textStyle = MiuixTheme.textStyles.body2,
+                                )
+                            }
                         }
                     }
-                }
-                item("clear-history") {
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        TextButton(
-                            text = stringResource(R.string.netease_search_clear_history),
-                            onClick = onClearHistory,
-                            minWidth = 0.dp,
-                            minHeight = 40.dp,
-                            cornerRadius = 0.dp,
-                            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                            colors = ButtonDefaults.textButtonColors(
-                                color = Color.Transparent,
-                                disabledColor = Color.Transparent,
-                                textColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                                disabledTextColor = MiuixTheme.colorScheme.disabledOnSurface,
-                            ),
-                            textStyle = MiuixTheme.textStyles.footnote1,
-                        )
+                    item("clear-history") {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            TextButton(
+                                text = stringResource(R.string.netease_search_clear_history),
+                                onClick = onClearHistory,
+                                minWidth = 0.dp,
+                                minHeight = 40.dp,
+                                cornerRadius = 0.dp,
+                                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                                colors = ButtonDefaults.textButtonColors(
+                                    color = Color.Transparent,
+                                    disabledColor = Color.Transparent,
+                                    textColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    disabledTextColor = MiuixTheme.colorScheme.disabledOnSurface,
+                                ),
+                                textStyle = MiuixTheme.textStyles.footnote1,
+                            )
+                        }
                     }
                 }
             }

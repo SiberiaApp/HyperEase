@@ -788,6 +788,7 @@ class NetEaseViewModel(application: Application) : AndroidViewModel(application)
     private fun requestEntity(detail: NetEaseEntityDetail) {
         val key = NetEaseEntityRef(detail.kind, detail.id).routeKey
         if (entityJobs[key]?.isActive == true) return
+        entityJobs["$key:all-songs"]?.cancel()
         val request = detail.copy(
             loading = true,
             failed = false,
@@ -795,19 +796,27 @@ class NetEaseViewModel(application: Application) : AndroidViewModel(application)
             moreFailed = false,
             albumsLoadingMore = false,
             albumsMoreFailed = false,
+            allSongs = emptyList(),
+            allSongsLoaded = false,
+            allSongsLoading = false,
         )
         _state.update { it.copy(entityStates = it.entityStates + (key to request)) }
         entityJobs[key] = viewModelScope.launch {
             val result = try {
                 withContext(Dispatchers.IO) { repository.entityDetail(detail.kind, detail.id) }
-                    .copy(
-                        loading = false,
-                        failed = false,
-                        loadingMore = false,
-                        moreFailed = false,
-                        albumsLoadingMore = false,
-                        albumsMoreFailed = false,
-                    )
+                    .let { loaded ->
+                        loaded.copy(
+                            loading = false,
+                            failed = false,
+                            loadingMore = false,
+                            moreFailed = false,
+                            albumsLoadingMore = false,
+                            albumsMoreFailed = false,
+                            allSongs = if (loaded.kind == NetEaseEntityKind.PLAYLIST) loaded.songs else emptyList(),
+                            allSongsLoaded = loaded.kind != NetEaseEntityKind.PLAYLIST || loaded.nextOffset == null,
+                            allSongsLoading = loaded.kind == NetEaseEntityKind.PLAYLIST && loaded.nextOffset != null,
+                        )
+                    }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -817,6 +826,84 @@ class NetEaseViewModel(application: Application) : AndroidViewModel(application)
                 val latest = current.entityStates[key]
                 if (latest == null || latest.kind != detail.kind || latest.id != detail.id) current
                 else current.copy(entityStates = current.entityStates + (key to result))
+            }
+            if (result.kind == NetEaseEntityKind.PLAYLIST && !result.allSongsLoaded && !result.failed) {
+                warmPlaylist(result)
+            }
+        }
+    }
+
+    /** Fill the complete playlist snapshot used by in-playlist search and queue actions. */
+    private fun warmPlaylist(detail: NetEaseEntityDetail) {
+        if (detail.kind != NetEaseEntityKind.PLAYLIST) return
+        val key = NetEaseEntityRef(detail.kind, detail.id).routeKey
+        val jobKey = "$key:all-songs"
+        if (entityJobs[jobKey]?.isActive == true) return
+        if (detail.allSongsLoaded) return
+        val startOffset = detail.nextOffset ?: return
+        _state.update { current ->
+            val latest = current.entityStates[key]
+            if (latest == null || latest.kind != detail.kind || latest.id != detail.id) current
+            else current.copy(entityStates = current.entityStates + (key to latest.copy(allSongsLoading = true)))
+        }
+        entityJobs[jobKey] = viewModelScope.launch {
+            var offset = startOffset
+            var snapshot = detail.allSongs.ifEmpty { detail.songs }.toMutableList()
+            var complete = false
+            var failed = false
+            var guard = 0
+            while (guard++ < 100) {
+                val page = try {
+                    withContext(Dispatchers.IO) {
+                        repository.entitySongsPage(NetEaseEntityKind.PLAYLIST, detail.id, offset)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                if (page == null) {
+                    failed = true
+                    break
+                }
+                val merged = (snapshot + page.songs).distinctBy { it.id }
+                val grew = merged.size > snapshot.size
+                snapshot = merged.toMutableList()
+                val next = page.nextOffset?.takeIf { it > offset }
+                complete = next == null
+                val published = snapshot.toList()
+                _state.update { current ->
+                    val latest = current.entityStates[key]
+                    if (latest == null || latest.kind != detail.kind || latest.id != detail.id) {
+                        current
+                    } else {
+                        current.copy(
+                            entityStates = current.entityStates + (key to latest.copy(
+                                allSongs = published,
+                                allSongsLoaded = complete,
+                                allSongsLoading = !complete && !failed,
+                            )),
+                        )
+                    }
+                }
+                if (complete) break
+                if (!grew || next == null) {
+                    failed = true
+                    break
+                }
+                offset = next
+            }
+            if (!complete) {
+                _state.update { current ->
+                    val latest = current.entityStates[key]
+                    if (latest == null || latest.kind != detail.kind || latest.id != detail.id) {
+                        current
+                    } else {
+                        current.copy(
+                            entityStates = current.entityStates + (key to latest.copy(allSongsLoading = false)),
+                        )
+                    }
+                }
             }
         }
     }

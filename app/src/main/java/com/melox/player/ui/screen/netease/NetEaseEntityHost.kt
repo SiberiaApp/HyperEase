@@ -23,6 +23,7 @@ internal fun NetEaseEntityHost(
     onAlbum: (Long) -> Unit,
     onArtist: (Long) -> Unit,
 ) {
+    val queueSongs = detail.allSongs.ifEmpty { detail.songs }
     NetEaseEntityPage(
         detail = detail,
         outerPadding = outerPadding,
@@ -35,9 +36,9 @@ internal fun NetEaseEntityHost(
         onMoreAlbums = { netEase.loadMoreAlbums(detail) },
         onAlbum = onAlbum,
         onArtist = onArtist,
-        onPlay = { song -> netEase.playSong(song, detail.songs, melox) },
-        onPlayAll = { detail.songs.firstOrNull()?.let { netEase.playSong(it, detail.songs, melox) } },
-        onShuffle = { melox.shuffleTracks(detail.songs.map { it.asTrack() }) },
+        onPlay = { song, queue -> netEase.playSong(song, queue, melox) },
+        onPlayAll = { queueSongs.firstOrNull()?.let { netEase.playSong(it, queueSongs, melox) } },
+        onShuffle = { melox.shuffleTracks(queueSongs.map { it.asTrack() }) },
         onQueue = { tracks, insertion, added -> melox.insertIntoQueue(tracks, insertion, added) },
         onToggleSubscription = { netEase.toggleSubscription(detail) },
         netEase = netEase,

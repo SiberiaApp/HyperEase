@@ -33,6 +33,7 @@ fun SettingsScreen(
     onOpenPlaybackBehavior: () -> Unit,
     onOpenAudioOutput: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenUpdate: () -> Unit,
     scrollBehavior: ScrollBehavior,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
@@ -89,6 +90,10 @@ fun SettingsScreen(
                 ArrowPreference(
                     title = stringResource(R.string.settings_about_title),
                     onClick = onOpenAbout,
+                )
+                ArrowPreference(
+                    title = stringResource(R.string.settings_check_update_title),
+                    onClick = onOpenUpdate,
                 )
             }
         }

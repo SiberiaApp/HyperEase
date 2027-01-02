@@ -115,7 +115,7 @@ internal fun NetEaseEntityPage(
     onMoreAlbums: () -> Unit,
     onAlbum: (Long) -> Unit,
     onArtist: (Long) -> Unit,
-    onPlay: (NetEaseSong) -> Unit,
+    onPlay: (NetEaseSong, List<NetEaseSong>) -> Unit,
     onPlayAll: () -> Unit,
     onShuffle: () -> Unit,
     onQueue: (List<MusicTrack>, QueueInsertion, () -> Unit) -> Unit,
@@ -176,7 +176,8 @@ internal fun NetEaseEntityPage(
         }
     }
     val detailListState = rememberLazyListState()
-    val queueTracks = remember(detail.songs) { detail.songs.map(NetEaseSong::asTrack) }
+    val queueSongs = detail.allSongs.ifEmpty { detail.songs }
+    val queueTracks = remember(queueSongs) { queueSongs.map(NetEaseSong::asTrack) }
     val selectedTrack = remember(selectedSong) { selectedSong?.asTrack() }
     val albumInfo = remember(detail) {
         if (detail.kind == NetEaseEntityKind.ALBUM) albumInfoRows(detail) else emptyList()
@@ -251,13 +252,24 @@ internal fun NetEaseEntityPage(
         val searchQuery = LocalGlassSearchQuery.current
         val searchActive = searchQuery != null
         val normalizedQuery = searchQuery.orEmpty().trim()
-        val displaySongs = remember(detail.songs, searchActive, normalizedQuery) {
+        val searchTerms = remember(normalizedQuery) {
+            normalizedQuery.split(Regex("\\s+")).filter(String::isNotEmpty)
+        }
+        val searchSource = if (detail.kind == NetEaseEntityKind.PLAYLIST && detail.allSongs.isNotEmpty()) {
+            detail.allSongs
+        } else {
+            detail.songs
+        }
+        val searchInProgress = detail.kind == NetEaseEntityKind.PLAYLIST && detail.allSongsLoading
+        val displaySongs = remember(searchSource, searchActive, searchTerms) {
             if (!searchActive) detail.songs
-            else if (normalizedQuery.isBlank()) emptyList()
-            else detail.songs.filter { song ->
-                song.name.contains(normalizedQuery, ignoreCase = true) ||
-                    song.artist.contains(normalizedQuery, ignoreCase = true) ||
-                    song.album.contains(normalizedQuery, ignoreCase = true)
+            else if (searchTerms.isEmpty()) emptyList()
+            else searchSource.filter { song ->
+                searchTerms.all { term ->
+                    song.name.contains(term, ignoreCase = true) ||
+                        song.artist.contains(term, ignoreCase = true) ||
+                        song.album.contains(term, ignoreCase = true)
+                }
             }
         }
         val displayAlbums = remember(detail.relatedAlbums, searchActive, normalizedQuery) {
@@ -322,6 +334,14 @@ internal fun NetEaseEntityPage(
                                     )
                                 }
                             } else {
+                                if (searchInProgress) {
+                                    item("search-loading") {
+                                        EntityStatusCard(
+                                            title = "正在加载完整歌单…",
+                                            enabled = false,
+                                        )
+                                    }
+                                }
                                 when (detail.kind) {
                                     NetEaseEntityKind.PLAYLIST, NetEaseEntityKind.ALBUM -> {
                                         item("search-songs") {
@@ -330,11 +350,15 @@ internal fun NetEaseEntityPage(
                                                 songs = displaySongs,
                                                 detail = detail,
                                                 currentTrackUri = currentTrackUri,
-                                                onPlay = onPlay,
+                                                onPlay = { song -> onPlay(song, displaySongs) },
                                                 onSongMore = { selectedSong = it },
                                                 onLoadMore = onLoadMore,
                                                 showPagination = false,
-                                                emptyText = "没有找到匹配的歌曲",
+                                                emptyText = if (searchInProgress) {
+                                                    "正在加载完整歌单…"
+                                                } else {
+                                                    "没有找到匹配的歌曲"
+                                                },
                                             )
                                         }
                                     }
@@ -345,7 +369,7 @@ internal fun NetEaseEntityPage(
                                                 songs = displaySongs,
                                                 detail = detail,
                                                 currentTrackUri = currentTrackUri,
-                                                onPlay = onPlay,
+                                                onPlay = { song -> onPlay(song, displaySongs) },
                                                 onSongMore = { selectedSong = it },
                                                 onLoadMore = onLoadMore,
                                                 showPagination = false,
@@ -403,7 +427,7 @@ internal fun NetEaseEntityPage(
                                             songs = detail.songs,
                                             detail = detail,
                                             currentTrackUri = currentTrackUri,
-                                            onPlay = onPlay,
+                                            onPlay = { song -> onPlay(song, queueSongs) },
                                             onSongMore = { selectedSong = it },
                                             onLoadMore = onLoadMore,
                                             showPagination = true,
@@ -426,7 +450,7 @@ internal fun NetEaseEntityPage(
                                             songs = detail.songs,
                                             detail = detail,
                                             currentTrackUri = currentTrackUri,
-                                            onPlay = onPlay,
+                                            onPlay = { song -> onPlay(song, queueSongs) },
                                             onSongMore = { selectedSong = it },
                                             onLoadMore = onLoadMore,
                                             showPagination = true,

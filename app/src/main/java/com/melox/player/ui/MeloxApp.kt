@@ -219,6 +219,7 @@ import com.melox.player.ui.screen.settings.ListeningStatisticsScreen
 import com.melox.player.ui.screen.settings.NetEasePlayRankingScreen
 import com.melox.player.ui.screen.settings.MusicStatisticsScreen
 import com.melox.player.ui.screen.settings.AboutScreen
+import com.melox.player.ui.screen.settings.UpdateScreen
 import com.melox.player.ui.screen.settings.PlaybackBehaviorScreen
 import com.melox.player.ui.screen.settings.AudioOutputScreen
 import com.melox.player.ui.screen.playback.EqualizerScreen
@@ -1468,6 +1469,7 @@ fun MeloxApp(
                         currentRoute = AppRoute.LYRICS_SETTINGS
                     },
                     onOpenAbout = { currentRoute = AppRoute.ABOUT },
+                    onOpenUpdate = { currentRoute = AppRoute.UPDATE },
                     onOpenPlaybackBehavior = { currentRoute = AppRoute.PLAYBACK_BEHAVIOR },
                     onOpenAudioOutput = { currentRoute = AppRoute.AUDIO_OUTPUT },
                     scrollBehavior = scrollBehavior,
@@ -1921,6 +1923,11 @@ fun MeloxApp(
                     AppNavDestination(AppRoute.ABOUT, depth = 1),
                     AppNavDestination(AppRoute.SPONSOR, depth = 2),
                 )
+                currentRoute == AppRoute.UPDATE -> listOf(
+                    root,
+                    AppNavDestination(AppRoute.SETTINGS_HOME, depth = 1),
+                    AppNavDestination(AppRoute.UPDATE, depth = 2),
+                )
                 currentRoute == AppRoute.PLAYLIST_DETAIL -> playlistStack
                 currentRoute in listOf(AppRoute.ALBUM_DETAIL, AppRoute.ARTIST_DETAIL, AppRoute.FOLDER_DETAIL) &&
                     standaloneLibraryParent != AppRoute.ROOT -> libraryParentStack + AppNavDestination(
@@ -2228,6 +2235,7 @@ fun MeloxApp(
                             AppRoute.AUDIO_OUTPUT,
                             AppRoute.EQUALIZER,
                             AppRoute.ABOUT,
+                            AppRoute.UPDATE,
                             AppRoute.SPONSOR,
                             AppRoute.SCAN_SETTINGS,
                             AppRoute.MUSIC_STATISTICS,
@@ -2532,6 +2540,9 @@ fun MeloxApp(
                                                             ?.entryContentKey() == route.entryContentKey()
                                                         NetEaseSearchScreen(
                                                             state = netEaseSearchState,
+                                                            currentTrackUri = compactPlayback.currentItem?.contentUri,
+                                                            netEase = netEaseViewModel,
+                                                            melox = viewModel,
                                                             outerPadding = currentOuterPadding,
                                                             focusRequest = globalSearchFocusRequest,
                                                             isTop = searchIsTop,
@@ -2539,22 +2550,25 @@ fun MeloxApp(
                                                             onSubmit = { query ->
                                                                 val cleaned = query.trim()
                                                                 if (cleaned.isNotEmpty()) {
-                                                                    val type = NetEaseSearchType.SONG
-                                                                    netEaseSearchViewModel.submit(cleaned, type)
-                                                                    val key = encodeNetEaseSearchRoute(type, cleaned)
-                                                                    val top = navBackStack.lastOrNull() as? AppNavDestination
-                                                                    if (top?.route != AppRoute.NETEASE_SEARCH_RESULT || top.contentKey != key) {
-                                                                        navBackStack.add(
-                                                                            AppNavDestination(
-                                                                                route = AppRoute.NETEASE_SEARCH_RESULT,
-                                                                                contentKey = key,
-                                                                                depth = navBackStack.size,
-                                                                            ),
-                                                                        )
-                                                                    }
+                                                                    netEaseSearchViewModel.submit(
+                                                                        cleaned,
+                                                                        netEaseSearchState.selectedType,
+                                                                    )
                                                                 }
                                                             },
                                                             onClearHistory = netEaseSearchViewModel::clearHistory,
+                                                            onSelectType = netEaseSearchViewModel::selectType,
+                                                            onLoadMore = netEaseSearchViewModel::loadMore,
+                                                            onRetry = netEaseSearchViewModel::retry,
+                                                            onAlbum = { albumId ->
+                                                                openNetEaseDetail(NetEaseEntityKind.ALBUM, albumId)
+                                                            },
+                                                            onArtist = { artistId ->
+                                                                openNetEaseDetail(NetEaseEntityKind.ARTIST, artistId)
+                                                            },
+                                                            onPlaylist = { playlistId ->
+                                                                openNetEaseDetail(NetEaseEntityKind.PLAYLIST, playlistId)
+                                                            },
                                                         )
                                                     }
 
@@ -2906,6 +2920,11 @@ fun MeloxApp(
                                                         onOpenSponsor = {
                                                             currentRoute = AppRoute.SPONSOR
                                                         },
+                                                    )
+
+                                                    AppRoute.UPDATE -> UpdateScreen(
+                                                        bottomContentPadding = routeBottomPadding,
+                                                        onBack = navigateBack,
                                                     )
 
                                                     AppRoute.SPONSOR -> SponsorScreen(
